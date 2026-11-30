@@ -323,7 +323,6 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  max-width: 160px;
   min-width: 0;
   color: #e2e8f0;
   font-size: 12px;
@@ -331,10 +330,87 @@ body {
 }
 
 .company-switcher--single {
+  max-width: 160px;
   padding: 5px 10px;
   border: 1px solid #334155;
   border-radius: 8px;
   background: #1e293b;
+}
+
+.company-switcher--multi {
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  max-width: min(100%, 320px);
+}
+
+.company-switcher-heading {
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  flex: 0 0 auto;
+}
+
+.company-switcher-options {
+  display: inline-flex;
+  align-items: stretch;
+  min-width: 0;
+  border: 1px solid #475569;
+  border-radius: 8px;
+  background: #0f172a;
+  overflow: hidden;
+}
+
+.company-switcher-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  border-right: 1px solid #334155;
+  background: transparent;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+
+.company-switcher-option:last-child {
+  border-right: 0;
+}
+
+.company-switcher-option:hover {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.company-switcher-option.is-active {
+  background: #1d4ed8;
+  color: #f8fafc;
+}
+
+.company-switcher-option:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+.company-switcher-option .company-switcher-logo {
+  width: 18px;
+  height: 18px;
+}
+
+.company-switcher--compact .company-switcher-heading {
+  display: none;
+}
+
+.company-switcher--compact .company-switcher-option {
+  padding: 4px 8px;
+  font-size: 11px;
 }
 
 .company-switcher-label {
@@ -381,6 +457,47 @@ body {
 .company-switcher-select:focus {
   outline: 2px solid #38bdf8;
   outline-offset: 1px;
+}
+
+.dashboard-org-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 0 0 12px;
+}
+
+.dashboard-org-context .admin-employees-orgs-note {
+  margin: 0;
+  flex: 1 1 220px;
+}
+
+.dashboard-org-context .company-switcher--multi {
+  max-width: none;
+}
+
+.dashboard-org-context .company-switcher-heading {
+  color: #64748b;
+}
+
+.dashboard-org-context .company-switcher-options {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.dashboard-org-context .company-switcher-option {
+  color: #334155;
+  border-right-color: #cbd5e1;
+}
+
+.dashboard-org-context .company-switcher-option:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.dashboard-org-context .company-switcher-option.is-active {
+  background: #1d4ed8;
+  color: #f8fafc;
 }
 
 .nav-feedback-button {
@@ -14354,6 +14471,24 @@ textarea.modal-status-select {
 
   .nav-top-actions {
     display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100% - 12px);
+  }
+
+  .company-switcher--nav-top {
+    max-width: min(100%, 210px);
+  }
+
+  .company-switcher--nav-top .company-switcher-options {
+    max-width: 100%;
+  }
+
+  .company-switcher--nav-top .company-switcher-option span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 72px;
   }
 
   .nav-menu-toggle {

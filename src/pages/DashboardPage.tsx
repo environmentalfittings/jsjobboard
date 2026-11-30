@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { CompanySwitcher } from '../components/CompanySwitcher'
 import { DashboardNotesPanel } from '../components/DashboardNotesPanel'
 import { ReceivedValvesDashboardPanel } from '../components/ReceivedValvesDashboardPanel'
 import { ReworkDashboardPanel } from '../components/ReworkDashboardPanel'
@@ -78,7 +79,9 @@ type RecentTestedRow = {
 export function DashboardPage() {
   const navigate = useNavigate()
   const { role } = useAuth()
-  const { activeOrganization, orgsEnabled, isLocalOrganizations } = useOrganization()
+  const { activeOrganization, orgsEnabled, isLocalOrganizations, switchableOrganizations } =
+    useOrganization()
+  const canSwitchCompanies = switchableOrganizations.length > 1
   const workflow = useCompanyWorkflow()
   const canWrite = canWriteShop(role)
   const canManageInventory = can(role, 'openAdminTools')
@@ -481,14 +484,17 @@ export function DashboardPage() {
       </div>
 
       {orgsEnabled && activeOrganization ? (
-        <p className="admin-employees-orgs-note" style={{ marginTop: 0 }}>
-          Viewing <strong>{activeOrganization.name}</strong>
-          {workflow.key === 'vsi'
-            ? ` — departments ${workflow.workCells.join(', ')}; shop jobs are separate from JS Valve${
-                isLocalOrganizations ? ' (local demo starts empty until you create VSI jobs)' : ''
-              }.`
-            : ' — JS Valve shop statuses and finish cells.'}
-        </p>
+        <div className="dashboard-org-context">
+          <p className="admin-employees-orgs-note">
+            Viewing <strong>{activeOrganization.name}</strong>
+            {workflow.key === 'vsi'
+              ? ` — departments ${workflow.workCells.join(', ')}; shop jobs are separate from JS Valve${
+                  isLocalOrganizations ? ' (local demo starts empty until you create VSI jobs)' : ''
+                }.`
+              : ' — JS Valve shop statuses and finish cells.'}
+          </p>
+          {canSwitchCompanies ? <CompanySwitcher className="company-switcher--dashboard" /> : null}
+        </div>
       ) : null}
 
       {!loading && hasCalibrationAlerts ? (

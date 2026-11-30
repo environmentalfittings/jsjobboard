@@ -300,7 +300,8 @@ export function NavBar({ role, username, userId, onLogout }: NavBarProps) {
   ]
 
   const messagesMenu = userId ? <NavMessagesMenu userId={userId} username={username} /> : null
-  const { orgsEnabled, activeOrganization, isOrgSuperAdmin } = useOrganization()
+  const { orgsEnabled, activeOrganization, isOrgSuperAdmin, switchableOrganizations } =
+    useOrganization()
   const workflow = useCompanyWorkflow()
   const brandLogo = (orgsEnabled && companyLogoUrl(activeOrganization)) || logo
   const brandName = orgsEnabled && activeOrganization ? activeOrganization.name : 'JS Valve'
@@ -312,6 +313,7 @@ export function NavBar({ role, username, userId, onLogout }: NavBarProps) {
   const roleLabel = isOrgSuperAdmin ? 'Superadmin' : formatRolePillLabel(role)
   const accountUsername =
     username && !(isOrgSuperAdmin && /^superadmin$/i.test(username.trim())) ? username : roleLabel
+  const canSwitchCompanies = switchableOrganizations.length > 1
 
   const feedbackControl =
     role !== 'viewer' && isFeedbackEnabled() ? (
@@ -332,6 +334,7 @@ export function NavBar({ role, username, userId, onLogout }: NavBarProps) {
         </div>
 
         <div className="nav-top-actions">
+          {isMobileNav && canSwitchCompanies ? <CompanySwitcher compact className="company-switcher--nav-top" /> : null}
           {isMobileNav ? messagesMenu : null}
           <button
             type="button"
@@ -382,7 +385,8 @@ export function NavBar({ role, username, userId, onLogout }: NavBarProps) {
         </nav>
 
         <div className="nav-session">
-          <CompanySwitcher />
+          {/* On mobile, multi-company switcher stays in nav-top-actions so it is not buried in the menu. */}
+          {isMobileNav && canSwitchCompanies ? null : <CompanySwitcher />}
           {!isMobileNav ? messagesMenu : null}
           <AccountMenu
             username={accountUsername}
