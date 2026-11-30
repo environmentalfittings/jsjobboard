@@ -202,6 +202,40 @@ function membershipsForAllOrganizations(
     .sort((a, b) => a.organization.name.localeCompare(b.organization.name))
 }
 
+const ORG_MEMBER_SELECT =
+  'id,organization_id,user_id,employee_id,role,can_access,created_at,updated_at,organization:organizations(id,name,slug,logo_url,is_active,created_at,updated_at)'
+
+function mapMembershipRows(rawRows: unknown[]): OrganizationMembership[] {
+  const rows: OrganizationMembership[] = []
+  for (const raw of rawRows) {
+    const row = raw as Record<string, unknown>
+    const orgRaw = row.organization
+    const orgObj = Array.isArray(orgRaw) ? orgRaw[0] : orgRaw
+    if (!orgObj || typeof orgObj !== 'object') continue
+    const organization = mapOrganization(orgObj as Record<string, unknown>)
+    if (!organization.is_active || !organization.id) continue
+    rows.push({ ...mapMember(row), organization })
+  }
+  return rows
+}
+
+/** Prefer auth-user rows when both user_id and employee_id grant the same company. */
+function mergeMembershipsByOrganization(
+  ...lists: OrganizationMembership[][]
+): OrganizationMembership[] {
+  const seen = new Set<string>()
+  const merged: OrganizationMembership[] = []
+  for (const list of lists) {
+    for (const row of list) {
+      if (!row.can_access || seen.has(row.organization_id)) continue
+      seen.add(row.organization_id)
+      merged.push(row)
+    }
+  }
+  merged.sort((a, b) => a.organization.name.localeCompare(b.organization.name))
+  return merged
+}
+
 export async function listMembershipsForUser(
   userId: string,
   options?: { employeeId?: string | null },
@@ -227,9 +261,7 @@ export async function listMembershipsForUser(
 
   const { data, error } = await supabase
     .from('organization_members')
-    .select(
-      'id,organization_id,user_id,employee_id,role,can_access,created_at,updated_at,organization:organizations(id,name,slug,logo_url,is_active,created_at,updated_at)',
-    )
+    .select(ORG_MEMBER_SELECT)
     .eq('user_id', userId)
     .eq('can_access', true)
 
@@ -243,47 +275,33 @@ export async function listMembershipsForUser(
     return { data: [], error: error.message, enabled: true }
   }
 
-  // Also pick up memberships stored by employee_id only (before auth link).
-  if (employeeId && !(data ?? []).length) {
-    const byEmployee = await supabase
+  const byUser = mapMembershipRows(data ?? [])
+
+  // Always also load grants stored by employee_id. Admins often check Companies on the
+  // employee row before (or without) linking user_id on every org membership — e.g. JS
+  // Valve linked by auth user + VSI granted by employee_id only. Skipping the employee
+  // query whenever any user_id row exists hid the second company and the header switcher.
+  let byEmployee: OrganizationMembership[] = []
+  if (employeeId) {
+    const employeeResult = await supabase
       .from('organization_members')
-      .select(
-        'id,organization_id,user_id,employee_id,role,can_access,created_at,updated_at,organization:organizations(id,name,slug,logo_url,is_active,created_at,updated_at)',
-      )
+      .select(ORG_MEMBER_SELECT)
       .eq('employee_id', employeeId)
       .eq('can_access', true)
-    if (!byEmployee.error && byEmployee.data?.length) {
-      const rows: OrganizationMembership[] = []
-      for (const raw of byEmployee.data) {
-        const row = raw as Record<string, unknown>
-        const orgRaw = row.organization
-        const orgObj = Array.isArray(orgRaw) ? orgRaw[0] : orgRaw
-        if (!orgObj || typeof orgObj !== 'object') continue
-        const organization = mapOrganization(orgObj as Record<string, unknown>)
-        if (!organization.is_active || !organization.id) continue
-        rows.push({ ...mapMember(row), organization })
-      }
-      rows.sort((a, b) => a.organization.name.localeCompare(b.organization.name))
-      return { data: rows, error: null, enabled: true }
+    if (!employeeResult.error && employeeResult.data?.length) {
+      byEmployee = mapMembershipRows(employeeResult.data).map((row) => ({
+        ...row,
+        // Keep auth linkage so later reads stay consistent with the signed-in user.
+        user_id: row.user_id ?? userId,
+      }))
     }
   }
 
-  const rows: OrganizationMembership[] = []
-  for (const raw of data ?? []) {
-    const row = raw as Record<string, unknown>
-    const orgRaw = row.organization
-    const orgObj = Array.isArray(orgRaw) ? orgRaw[0] : orgRaw
-    if (!orgObj || typeof orgObj !== 'object') continue
-    const organization = mapOrganization(orgObj as Record<string, unknown>)
-    if (!organization.is_active || !organization.id) continue
-    rows.push({
-      ...mapMember(row),
-      organization,
-    })
+  return {
+    data: mergeMembershipsByOrganization(byUser, byEmployee),
+    error: null,
+    enabled: true,
   }
-
-  rows.sort((a, b) => a.organization.name.localeCompare(b.organization.name))
-  return { data: rows, error: null, enabled: true }
 }
 
 export async function listOrganizationMembersForEmployees(

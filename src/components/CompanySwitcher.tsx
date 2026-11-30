@@ -1,8 +1,15 @@
 import { companyLogoUrl } from '../lib/companyBranding'
 import { useOrganization } from '../contexts/OrganizationContext'
 
+type CompanySwitcherProps = {
+  /** Extra class for layout variants (e.g. dashboard banner, mobile top bar). */
+  className?: string
+  /** Compact control for tight header slots. */
+  compact?: boolean
+}
+
 /** Header company name / switcher. Hidden when multi-company is not enabled. */
-export function CompanySwitcher() {
+export function CompanySwitcher({ className, compact = false }: CompanySwitcherProps = {}) {
   const {
     orgsEnabled,
     isLocalOrganizations,
@@ -18,19 +25,20 @@ export function CompanySwitcher() {
   const localTitle = isLocalOrganizations
     ? ' (local demo — will not delete live JS Valve data)'
     : ''
-  const activeLogo = companyLogoUrl(activeOrganization)
-  const switcherTitle =
-    switchableOrganizations.length > 1
-      ? `Switch between companies you can access${localTitle}`
-      : isLocalOrganizations
-        ? 'Local multi-company demo'
-        : undefined
+  const rootClass = [
+    'company-switcher',
+    compact ? 'company-switcher--compact' : '',
+    className ?? '',
+  ]
+    .filter(Boolean)
+    .join(' ')
 
   if (switchableOrganizations.length <= 1) {
     if (!activeOrganization) return null
+    const activeLogo = companyLogoUrl(activeOrganization)
     return (
       <div
-        className="company-switcher company-switcher--single"
+        className={`${rootClass} company-switcher--single`}
         title={`${activeOrganization.name}${localTitle}`}
       >
         {activeLogo ? (
@@ -41,22 +49,34 @@ export function CompanySwitcher() {
     )
   }
 
+  const switcherTitle = `Switch between companies you can access${localTitle}`
+
   return (
-    <label className="company-switcher" title={switcherTitle}>
-      {activeLogo ? <img src={activeLogo} alt="" className="company-switcher-logo" /> : null}
-      <span className="company-switcher-label">Company</span>
-      <select
-        className="company-switcher-select"
-        value={activeOrganization?.id ?? ''}
-        aria-label="Active company"
-        onChange={(e) => setActiveOrganizationId(e.target.value)}
-      >
-        {switchableOrganizations.map((org) => (
-          <option key={org.id} value={org.id}>
-            {org.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div
+      className={`${rootClass} company-switcher--multi`}
+      role="group"
+      aria-label="Active company"
+      title={switcherTitle}
+    >
+      <span className="company-switcher-heading">Company</span>
+      <div className="company-switcher-options">
+        {switchableOrganizations.map((org) => {
+          const logo = companyLogoUrl(org)
+          const isActive = org.id === activeOrganization?.id
+          return (
+            <button
+              key={org.id}
+              type="button"
+              className={`company-switcher-option${isActive ? ' is-active' : ''}`}
+              aria-pressed={isActive}
+              onClick={() => setActiveOrganizationId(org.id)}
+            >
+              {logo ? <img src={logo} alt="" className="company-switcher-logo" /> : null}
+              <span>{org.name}</span>
+            </button>
+          )
+        })}
+      </div>
+    </div>
   )
 }
