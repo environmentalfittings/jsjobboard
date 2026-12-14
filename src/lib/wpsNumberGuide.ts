@@ -145,6 +145,7 @@ export function weldProcedureMatchesQuery(
     notes?: string | null
     weld_processes?: string[] | null
     weld_modes?: string[] | null
+    pqr_numbers?: string[] | null
   },
   rawQuery: string,
 ): boolean {
@@ -160,6 +161,7 @@ export function weldProcedureMatchesQuery(
     row.notes,
     ...(row.weld_processes ?? []),
     ...(row.weld_modes ?? []),
+    ...(row.pqr_numbers ?? []),
   ]
     .map((value) => String(value ?? '').toLowerCase())
     .join(' ')

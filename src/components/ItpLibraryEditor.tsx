@@ -47,6 +47,7 @@ import {
   selFromRequirementDefaults,
 } from '../lib/itpItemRequirements'
 import { applyTravelerStepUnlocks } from '../lib/itpMeasUnlocks'
+import { stepUsesWeldDropdowns } from '../lib/welderQualifications'
 import { builtinRequirementDefaults } from '../lib/itpMasterCatalog'
 import { migrateFastenerRecordSel } from '../lib/itpFastenerRecord'
 import { isOrderReplacementPartsItem } from '../lib/itpOrderParts'
@@ -1247,6 +1248,12 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
     if (readOnly || !plan) return
     const current = plan.exec[itemId] ?? emptyItemExec()
     const sel = plan.sel[itemId] ?? emptyItemSel()
+
+    if (!current.done && !current.holdPending && stepUsesWeldDropdowns(resolvedMeasFields(sel))) {
+      showToast('Open the weld step to choose the WPS and a qualified welder')
+      setOpenStepItemId(itemId)
+      return
+    }
 
     if (!current.done && !current.holdPending) {
       const blocked = markDoneBlockedReason(sel, current)

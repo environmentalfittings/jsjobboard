@@ -8,6 +8,9 @@ import { WarehouseRtsDashboardPanel } from '../components/WarehouseRtsDashboardP
 import { NeededPartsDashboardPanel } from '../components/NeededPartsDashboardPanel'
 import { useToast } from '../components/ToastNotification'
 import { useAuth } from '../contexts/AuthContext'
+import { isQualityTeamMember, loadCurrentUserQualityTeamLevel } from '../lib/qualityTeam'
+import { loadWpqDashboardAlerts } from '../lib/welderQualifications'
+import type { QualityTeamLevel } from '../types/employees'
 import { useOrganization } from '../contexts/OrganizationContext'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
 import { companyLogoUrl } from '../lib/companyBranding'
@@ -77,7 +80,10 @@ type RecentTestedRow = {
 
 export function DashboardPage() {
   const navigate = useNavigate()
-  const { role } = useAuth()
+  const { role, user, username } = useAuth()
+  const [qualityTeamLevel, setQualityTeamLevel] = useState<QualityTeamLevel>('none')
+  const [wpqAlerts, setWpqAlerts] = useState<{ welder: string; wpq: string; expiresOn: string }[]>([])
+  const showWpqAlert = role === 'admin' || role === 'manager' || isQualityTeamMember(qualityTeamLevel)
   const { activeOrganization, orgsEnabled, isLocalOrganizations } = useOrganization()
   const workflow = useCompanyWorkflow()
   const canWrite = canWriteShop(role)
@@ -105,6 +111,10 @@ export function DashboardPage() {
   const [sidebarTab, setSidebarTab] = useState<'priority' | 'todo'>('priority')
   const [todoOpenCount, setTodoOpenCount] = useState(0)
   const { showToast } = useToast()
+
+  useEffect(() => {
+    void loadCurrentUserQualityTeamLevel({ userId: user?.id, username }).then(setQualityTeamLevel)
+  }, [user?.id, username])
   const todayIso = useMemo(() => localTodayDateString(), [refreshTick])
   const handleTodoOpenCountChange = useCallback((count: number) => {
     setTodoOpenCount(count)
@@ -303,6 +313,13 @@ export function DashboardPage() {
       )
     }
 
+    if (showWpqAlert) {
+      const alerts = await loadWpqDashboardAlerts()
+      setWpqAlerts(alerts.error ? [] : alerts.dueSoon)
+    } else {
+      setWpqAlerts([])
+    }
+
     const today = localTodayDateString()
     const { data: reworkToday } = await fetchStatusReworkLog(today, today)
     setReworkTodayCount(
@@ -317,7 +334,7 @@ export function DashboardPage() {
 
     setLastRefreshed(new Date())
     setLoading(false)
-  }, [showToast, workflow.key, activeOrganization, isLocalOrganizations])
+  }, [showToast, workflow.key, activeOrganization, isLocalOrganizations, showWpqAlert])
 
   useEffect(() => {
     void fetchData()
@@ -562,6 +579,28 @@ export function DashboardPage() {
           </p>
           <Link className="dashboard-gauge-cal-alert-link" to="/quality-team/mte-calibrations">
             Open MTE Calibrations
+          </Link>
+        </div>
+      ) : null}
+
+      {!loading && showWpqAlert && wpqAlerts.length > 0 ? (
+        <div className="dashboard-gauge-cal-alert dashboard-gauge-cal-alert--warning" role="alert">
+          <div className="dashboard-gauge-cal-alert-title">Welder qualification alert</div>
+          <p>
+            {wpqAlerts.length === 1 ? (
+              <>
+                <strong>1 WPQ</strong> lapses within 30 days or has already lapsed: {wpqAlerts[0].welder}, {wpqAlerts[0].wpq}{' '}
+                (expires {wpqAlerts[0].expiresOn}).
+              </>
+            ) : (
+              <>
+                <strong>{wpqAlerts.length} WPQs</strong> lapse within 30 days or have already lapsed:{' '}
+                {wpqAlerts.map((row) => `${row.welder} ${row.wpq} (${row.expiresOn})`).join(', ')}.
+              </>
+            )}
+          </p>
+          <Link className="dashboard-gauge-cal-alert-link" to="/resources?module=weld&weldTab=wpq">
+            Open Welder Qualifications
           </Link>
         </div>
       ) : null}

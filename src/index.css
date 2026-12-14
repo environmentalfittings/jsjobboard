@@ -26609,4 +26609,66 @@ body.shop-tv-fullscreen-active .page-content {
   }
 }
 
+.weld-qual-tabs,
+.weld-qual-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+  margin: 12px 0;
+}
+
+.weld-qual-toolbar label,
+.weld-qual-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.weld-qual-chip {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.weld-qual-chip--current { background: #d9f2e3; color: #146c36; }
+.weld-qual-chip--due_soon { background: #fff1cc; color: #8a5a00; }
+.weld-qual-chip--lapsed { background: #f8d4d4; color: #9b1c1c; }
+.weld-qual-chip--revoked { background: #e6e6e6; color: #555; }
+
+.weld-qual-missing { color: #9b1c1c; font-weight: 700; }
+
+.weld-qual-cell {
+  min-width: 28px;
+  min-height: 28px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.weld-qual-form {
+  max-height: 90vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.weld-qual-welders ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.weld-qual-welders li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
 

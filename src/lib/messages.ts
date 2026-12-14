@@ -703,6 +703,29 @@ export async function notifyQualityTeamItpReviewRequested(options: {
 }
 
 /** Notify Quality Team that a technician flagged an ITP checklist item. */
+/** Same Quality Team inbox alert used when a technician flags an ITP item. */
+export async function notifyQualityTeamWelderOverride(options: {
+  valveRowId: number
+  valveId: string
+  customer: string | null
+  itemName: string
+  reason: string
+  senderUserId: string
+  senderName: string
+}): Promise<{ notified: number; error: string | null }> {
+  return notifyQualityTeamItpItemFlagged({
+    valveRowId: options.valveRowId,
+    valveId: options.valveId,
+    customer: options.customer,
+    itemName: options.itemName,
+    flagReason: `Welder qualification override: ${options.reason.trim()}`,
+    photoCount: 0,
+    senderUserId: options.senderUserId,
+    senderName: options.senderName,
+  })
+}
+
+/** Notify Quality Team that a technician flagged an ITP checklist item. */
 export async function notifyQualityTeamItpItemFlagged(options: {
   valveRowId: number
   valveId: string

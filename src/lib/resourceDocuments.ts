@@ -12,6 +12,7 @@ export type ResourceDocumentCategory =
   | 'employee_training'
   | 'relief_valve_spec_book'
   | 'mtr'
+  | 'wpq'
   | 'other'
 
 export const MTR_KINDS = [
@@ -316,6 +317,7 @@ export type ResourceDocumentRow = {
   pwht_temperature: string | null
   pwht_time: string | null
   hf_approved: boolean
+  pqr_numbers?: string[] | null
   // Procedure fields
   sop_number: string | null
   revision_number: string | null
@@ -470,6 +472,7 @@ export async function uploadResourceDocument(args: {
   pwhtTemperature?: string
   pwhtTime?: string
   hfApproved?: boolean
+  pqrNumbers?: string[]
   // Procedure fields
   sopNumber?: string
   revisionNumber?: string
@@ -533,6 +536,7 @@ export async function uploadResourceDocument(args: {
     pwht_temperature: isWeld && args.postWeldHeatTreatRequired ? ((args.pwhtTemperature ?? '').trim() || null) : null,
     pwht_time: isWeld && args.postWeldHeatTreatRequired ? ((args.pwhtTime ?? '').trim() || null) : null,
     hf_approved: isWeld ? (args.hfApproved ?? false) : false,
+    ...(isWeld ? { pqr_numbers: args.pqrNumbers ?? [] } : {}),
     sop_number: isProc ? ((args.sopNumber ?? '').trim() || null) : null,
     revision_number: isProc ? ((args.revisionNumber ?? '').trim() || null) : null,
     date_updated: isProc ? (args.dateUpdated || null) : null,

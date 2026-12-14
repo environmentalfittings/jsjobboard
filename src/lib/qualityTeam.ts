@@ -373,6 +373,8 @@ function mapEmployeeRow(row: Record<string, unknown>): Employee {
     is_salesman: Boolean(row.is_salesman),
     quality_team_level: normalizeQualityTeamLevel(row.quality_team_level),
     auth_user_id: row.auth_user_id == null ? null : String(row.auth_user_id),
+    is_welder: Boolean(row.is_welder),
+    welder_stamp: String(row.welder_stamp ?? ''),
   }
 }
 

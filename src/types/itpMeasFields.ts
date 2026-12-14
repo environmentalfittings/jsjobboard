@@ -23,7 +23,7 @@ export const ITP_MEAS_FIELD_TYPE_OPTIONS: { value: ItpMeasFieldType; label: stri
 ]
 
 /** One configurable measurement / nameplate / technician field on an ITP line. */
-export type ItpMeasOptionSource = 'custom' | 'manufacturers' | 'lookup'
+export type ItpMeasOptionSource = 'custom' | 'manufacturers' | 'lookup' | 'wps' | 'welder'
 
 /** Job-card / valve field used to prefill this traveler input. */
 export type ItpJobCardFieldKey =
@@ -381,6 +381,8 @@ export function dropdownOptionSource(
 ): ItpMeasOptionSource {
   if (field.type !== 'dropdown') return 'custom'
   if (field.optionSource === 'manufacturers') return 'manufacturers'
+  if (field.optionSource === 'wps') return 'wps'
+  if (field.optionSource === 'welder') return 'welder'
   if (field.optionSource === 'lookup' || fieldLookupCategory(field)) return 'lookup'
   if (field.optionSource === 'custom') return 'custom'
   return looksLikeManufacturerLabel(field.label) ? 'manufacturers' : 'custom'
@@ -398,6 +400,9 @@ export function dropdownSourceSelectValue(field: ItpMeasFieldDef): string {
 export function patchFromDropdownSourceSelect(value: string): Partial<ItpMeasFieldDef> {
   if (value === 'manufacturers') {
     return { optionSource: 'manufacturers', lookupCategory: undefined, options: [] }
+  }
+  if (value === 'wps' || value === 'welder') {
+    return { optionSource: value, lookupCategory: undefined, options: [] }
   }
   if (value.startsWith('lookup:')) {
     const lookupCategory = value.slice('lookup:'.length)
@@ -421,6 +426,7 @@ export function resolveDropdownChoices(
   lists: { manufacturers?: string[]; lookups?: Partial<Record<LookupCategory, string[]>> },
 ): string[] {
   const src = dropdownOptionSource(field)
+  if (src === 'wps' || src === 'welder') return []
   if (src === 'manufacturers') return (lists.manufacturers ?? []).map((name) => name.trim()).filter(Boolean)
   const cat = src === 'lookup' ? fieldLookupCategory(field) : undefined
   if (cat) {

@@ -93,6 +93,8 @@ export function ItpMeasDropdownSourceFields({ field, onChange }: Props) {
       >
         <option value="custom">Custom options</option>
         <option value="manufacturers">Manufacturers list</option>
+        <option value="wps">Weld procedures (WPS)</option>
+        <option value="welder">Welders</option>
         <optgroup label="ITP traveler lists (Admin)">
           {travelerLists.map((row) => (
             <option key={row.category} value={`lookup:${row.category}`}>

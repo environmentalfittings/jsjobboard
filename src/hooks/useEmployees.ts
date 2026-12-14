@@ -18,6 +18,7 @@ let sharedLoadPromise: Promise<EmployeesSnapshot> | null = null
 
 const EMPLOYEE_SELECT_FULL =
   'id,employee_no,first_name,last_name,full_name,username,initials,company,is_active,is_tester,is_salesman,quality_team_level,auth_user_id'
+const EMPLOYEE_SELECT_WITH_WELDER = `${EMPLOYEE_SELECT_FULL},is_welder,welder_stamp`
 const EMPLOYEE_SELECT_NO_SALESMAN =
   'id,employee_no,first_name,last_name,full_name,username,initials,company,is_active,is_tester,quality_team_level,auth_user_id'
 const EMPLOYEE_SELECT_WITH_TESTER =
@@ -47,18 +48,29 @@ function mapEmployeeRow(row: Record<string, unknown>): Employee {
     is_salesman: Boolean(row.is_salesman),
     quality_team_level: normalizeQualityTeamLevel(row.quality_team_level),
     auth_user_id: row.auth_user_id == null ? null : String(row.auth_user_id),
+    is_welder: Boolean(row.is_welder),
+    welder_stamp: String(row.welder_stamp ?? ''),
   }
 }
 
 async function loadEmployeesSnapshot(): Promise<EmployeesSnapshot> {
-  const [employeesResPrimary, userRes] = await Promise.all([
-    supabase
+  const userPromise = supabase.auth.getUser()
+  let employeesResPrimary: {
+    data: Record<string, unknown>[] | null
+    error: { message: string } | null
+  } = await supabase
+    .from('employees')
+    .select(EMPLOYEE_SELECT_WITH_WELDER)
+    .order('last_name', { ascending: true })
+    .order('first_name', { ascending: true })
+  if (employeesResPrimary.error && isMissingColumn(employeesResPrimary.error.message, 'is_welder')) {
+    employeesResPrimary = await supabase
       .from('employees')
       .select(EMPLOYEE_SELECT_FULL)
       .order('last_name', { ascending: true })
-      .order('first_name', { ascending: true }),
-    supabase.auth.getUser(),
-  ])
+      .order('first_name', { ascending: true })
+  }
+  const userRes = await userPromise
 
   let rows: Employee[] = []
   let error: string | null = employeesResPrimary.error?.message ?? null

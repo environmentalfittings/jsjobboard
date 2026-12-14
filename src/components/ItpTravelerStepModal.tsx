@@ -60,6 +60,23 @@ import type { ItpMeasFieldDef } from '../types/itpMeasFields'
 import type { ItpTravelerReportItem } from '../lib/itpTravelerReport'
 import { loadManufacturerDropdownNames } from '../lib/specDocuments'
 import { loadLookupOptionsMap } from '../lib/lookupValues'
+import { notifyQualityTeamWelderOverride } from '../lib/messages'
+import {
+  isQualityTeamFlagOwner,
+  loadCurrentUserQualityTeamLevel,
+} from '../lib/qualityTeam'
+import {
+  loadTravelerWeldCatalog,
+  recordTravelerWeldContinuity,
+  selectedWeldIds,
+  stepUsesWeldDropdowns,
+  travelerWelderBlockReason,
+  welderChoiceLabel,
+  weldersQualifiedForWps,
+  wpsChoiceLabel,
+  type TravelerWeldCatalog,
+} from '../lib/welderQualifications'
+import type { QualityTeamLevel } from '../types/employees'
 import {
   PMI_MATERIALS_LOOKUP_CATEGORY,
   type LookupCategory,
@@ -221,6 +238,9 @@ export function ItpTravelerStepModal({
   const [uploading, setUploading] = useState(false)
   const [manufacturerNames, setManufacturerNames] = useState<string[]>([])
   const [lookupOptions, setLookupOptions] = useState<Partial<Record<LookupCategory, string[]>>>({})
+  const [weldCatalog, setWeldCatalog] = useState<TravelerWeldCatalog | null>(null)
+  const [qualityTeamLevel, setQualityTeamLevel] = useState<QualityTeamLevel>('none')
+  const weldOverrideReason = useRef('')
   /** Parts-table photo cells revealed via "Add photos" before Work = Replaced. */
   const [revealedPhotoFields, setRevealedPhotoFields] = useState<Record<string, true>>({})
 
@@ -333,6 +353,21 @@ export function ItpTravelerStepModal({
   }, [needsManufacturerList, showToast])
 
   useEffect(() => {
+    void loadCurrentUserQualityTeamLevel({ userId: user?.id, username }).then(setQualityTeamLevel)
+  }, [user?.id, username])
+
+  useEffect(() => {
+    if (!stepUsesWeldDropdowns(resolvedMeasFields(sel))) return
+    let cancelled = false
+    void loadTravelerWeldCatalog().then((catalog) => {
+      if (!cancelled) setWeldCatalog(catalog)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [sel])
+
+  useEffect(() => {
     if (!needsLookupLists) return
     let cancelled = false
     void loadLookupOptionsMap().then((map) => {
@@ -364,7 +399,7 @@ export function ItpTravelerStepModal({
     showToast('Nameplate fields filled from job card — review and save')
   }
 
-  const applyCompleteToggle = () => {
+  const applyCompleteToggle = async () => {
     if (exec.done || exec.holdPending) {
       setExec((prev) => ({
         ...prev,
@@ -385,6 +420,24 @@ export function ItpTravelerStepModal({
     if (blocked) {
       showToast(blocked)
       return
+    }
+
+    const weldFields = resolvedMeasFields(sel)
+    if (stepUsesWeldDropdowns(weldFields)) {
+      const catalog = weldCatalog ?? (await loadTravelerWeldCatalog())
+      if (!weldCatalog) setWeldCatalog(catalog)
+      const picked = selectedWeldIds(weldFields, (fieldId) => getMeasValue(exec, fieldId))
+      const weldBlock = travelerWelderBlockReason({ ...picked, catalog })
+      if (weldBlock) {
+        const canOverride = isQualityTeamFlagOwner(qualityTeamLevel) || role === 'admin'
+        if (!canOverride) {
+          showToast(weldBlock)
+          return
+        }
+        const reason = window.prompt(`${weldBlock}\n\nQuality Team override. Enter the reason.`)
+        if (!reason?.trim()) return
+        weldOverrideReason.current = reason.trim()
+      }
     }
 
     if (sel.holdPoint) {
@@ -847,12 +900,28 @@ export function ItpTravelerStepModal({
     }
 
     if (field.type === 'dropdown') {
-      const fromList = resolveDropdownChoices(field, {
-        manufacturers: manufacturerNames,
-        lookups: lookupOptions,
-      })
+      const weldSource = dropdownOptionSource(field)
+      const weldChoices =
+        weldSource === 'wps'
+          ? (weldCatalog?.wps ?? []).map((row) => ({ value: String(row.id), label: wpsChoiceLabel(row) }))
+          : weldSource === 'welder'
+            ? (() => {
+                const picked = selectedWeldIds(measFields, (fieldId) => getMeasValue(exec, fieldId))
+                const qualified = weldCatalog ? weldersQualifiedForWps(weldCatalog, picked.wpsId) : []
+                const current = weldCatalog?.welders.find((row) => row.id === value)
+                const list = current && !qualified.some((row) => row.id === current.id) ? [current, ...qualified] : qualified
+                return list.map((row) => ({ value: row.id, label: welderChoiceLabel(row) }))
+              })()
+            : null
+      const fromList = weldChoices
+        ? weldChoices.map((row) => row.value)
+        : resolveDropdownChoices(field, {
+            manufacturers: manufacturerNames,
+            lookups: lookupOptions,
+          })
       const options = fromList.some((opt) => isNaAnswer(opt)) ? [...fromList] : [...fromList, NA_MEAS_VALUE]
       if (value && !options.some((opt) => opt === value)) options.unshift(value)
+      const optionLabel = (opt: string) => weldChoices?.find((row) => row.value === opt)?.label ?? opt
       const loadingList =
         dropdownOptionSource(field) === 'manufacturers' && manufacturerNames.length === 0
       const showFollowUp = followUpApplies(field, value) && !naOn
@@ -900,7 +969,7 @@ export function ItpTravelerStepModal({
             <option value="">{loadingList ? '— Loading —' : '—'}</option>
             {options.map((opt) => (
               <option key={opt} value={opt}>
-                {opt}
+                {optionLabel(opt)}
               </option>
             ))}
           </select>
@@ -915,7 +984,7 @@ export function ItpTravelerStepModal({
           <option value="">{loadingList ? '— Loading manufacturers —' : '— Select —'}</option>
           {options.map((opt) => (
             <option key={opt} value={opt}>
-              {opt}
+              {optionLabel(opt)}
             </option>
           ))}
         </select>
@@ -1175,13 +1244,45 @@ export function ItpTravelerStepModal({
     }
     if (withMaterials !== stamped) setExec(withMaterials)
     const notes = withMaterials.notes
+    const overrideNote = weldOverrideReason.current
+      ? `Welder qualification override: ${weldOverrideReason.current}`
+      : ''
+    const savedNotes = overrideNote && !notes.includes(overrideNote) ? [notes, overrideNote].filter(Boolean).join('\n') : notes
     const nextSel: ItpLibraryItemSel = isNameplate
-      ? { ...sel, notes, measFields }
-      : { ...sel, notes }
+      ? { ...sel, notes: savedNotes, measFields }
+      : { ...sel, notes: savedNotes }
     await onSave({
       sel: nextSel,
-      exec: { ...withMaterials, notes },
+      exec: { ...withMaterials, notes: savedNotes },
     })
+    if (!previewMode && withMaterials.done) {
+      const fields = isNameplate ? measFields : resolvedMeasFields(sel)
+      const picked = selectedWeldIds(fields, (fieldId) => getMeasValue(withMaterials, fieldId))
+      if (picked.welderId && picked.wpsId) {
+        const continuityError = await recordTravelerWeldContinuity({
+          welderEmployeeId: picked.welderId,
+          wpsDocumentId: picked.wpsId,
+          valveId: String((jobCard as { valve_id?: string }).valve_id ?? ''),
+          valveRowId,
+          itpItemId: item.id,
+          enteredBy: signerName,
+        })
+        if (continuityError) showToast(continuityError)
+      }
+      if (weldOverrideReason.current && user?.id) {
+        const notified = await notifyQualityTeamWelderOverride({
+          valveRowId,
+          valveId: String((jobCard as { valve_id?: string }).valve_id ?? ''),
+          customer: (jobCard as { customer?: string | null }).customer ?? null,
+          itemName: item.name,
+          reason: weldOverrideReason.current,
+          senderUserId: user.id,
+          senderName: signerName,
+        })
+        if (notified.error) showToast(notified.error)
+        weldOverrideReason.current = ''
+      }
+    }
   }
 
   const confirmFlagIssue = async (input: { reason: string; photos: ItpLibraryAttachment[] }) => {

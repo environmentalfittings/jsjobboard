@@ -18,6 +18,9 @@ export interface Employee {
    */
   quality_team_level: QualityTeamLevel
   auth_user_id: string | null
+  /** When true, employee can be picked as a welder. Missing until the weld migration is run. */
+  is_welder: boolean
+  welder_stamp: string
 }
 
 export type QualityTeamLevel = 'none' | 'admin' | 'manager' | 'supervisor' | 'technician'

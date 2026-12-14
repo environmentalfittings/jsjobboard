@@ -12,7 +12,8 @@ import { can, hasAdminAccess, permissionDeniedReason } from '../lib/roles'
 import { loadItpLibraryPlan, saveItpLibraryPlan } from '../lib/itpLibraryStorage'
 import { applyTravelerStepUnlocks } from '../lib/itpMeasUnlocks'
 import { buildItpTravelerReport, findTravelerReportItem } from '../lib/itpTravelerReport'
-import { toggleItemExecDone } from '../lib/itpItemRequirements'
+import { resolvedMeasFields, toggleItemExecDone } from '../lib/itpItemRequirements'
+import { stepUsesWeldDropdowns } from '../lib/welderQualifications'
 import { raiseItpItemFlag } from '../lib/itpFlagIssue'
 import {
   isQualityTeamFlagOwner,
@@ -147,6 +148,11 @@ export function ItpTravelerViewPage() {
     const row = findTravelerReportItem(report.sections, itemId)
     const sel = getSel(plan, itemId) ?? emptyItemSel()
     const exec = getExec(plan, itemId) ?? emptyItemExec()
+    if (!exec.done && !exec.holdPending && stepUsesWeldDropdowns(resolvedMeasFields(sel))) {
+      showToast('Open the weld step to choose the WPS and a qualified welder')
+      setOpenItemId(itemId)
+      return
+    }
     if (row?.hasTravelerRequirement && !row.requirementsMet && !exec.done && !exec.holdPending) {
       showToast('Fill the traveler requirement before checking this item')
       setOpenItemId(itemId)

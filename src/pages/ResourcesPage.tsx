@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { WeldQualificationsPanel } from '../components/WeldQualificationsPanel'
+import { isQualityTeamFlagOwner } from '../lib/qualityTeam'
 import { EmployeeTrainingPanel } from '../components/EmployeeTrainingPanel'
 import { LookupAddSelect } from '../components/LookupAddSelect'
 import { useToast } from '../components/ToastNotification'
@@ -55,7 +57,7 @@ import { weldProcedureMatchesQuery } from '../lib/wpsNumberGuide'
 
 
 const RESOURCE_DOC_SELECT =
-  'id,scope,valve_type,category,title,notes,storage_path,file_name,mime_type,created_at,updated_at,wps_type,base_metal_category,base_metal_other,weld_processes,weld_modes,filler_metal,base_metal_thickness_qualified,filler_metal_thickness_qualified,post_weld_heat_treat_required,pwht_temperature,pwht_time,hf_approved,manufacturer,product_valve_type,sop_number,revision_number,date_updated,proc_category'
+  'id,scope,valve_type,category,title,notes,storage_path,file_name,mime_type,created_at,updated_at,wps_type,base_metal_category,base_metal_other,weld_processes,weld_modes,filler_metal,base_metal_thickness_qualified,filler_metal_thickness_qualified,post_weld_heat_treat_required,pwht_temperature,pwht_time,hf_approved,pqr_numbers,manufacturer,product_valve_type,sop_number,revision_number,date_updated,proc_category'
 const RESOURCE_DOC_SELECT_LEGACY =
   'id,scope,valve_type,category,title,notes,storage_path,file_name,mime_type,created_at,updated_at,wps_type,base_metal_category,weld_processes,weld_modes,filler_metal,base_metal_thickness_qualified,filler_metal_thickness_qualified,post_weld_heat_treat_required,pwht_temperature,pwht_time,hf_approved,manufacturer,product_valve_type,sop_number,revision_number,date_updated,proc_category'
 const RESOURCE_DOC_SELECT_MTR =
@@ -100,6 +102,7 @@ function optionsWithCurrent(options: readonly string[], current: string) {
 }
 
 export function ResourcesPage() {
+  const [searchParams] = useSearchParams()
   const { showToast } = useToast()
   const { role, user, username } = useAuth()
   const { activeOrganization } = useOrganization()
@@ -171,6 +174,14 @@ export function ResourcesPage() {
       .eq('category', 'weld_procedure')
       .order('title', { ascending: true })
       .limit(400)
+    if (result.error && isMissingColumnError(result.error.message, /pqr_numbers/i)) {
+      result = (await supabase
+        .from('resource_documents')
+        .select(RESOURCE_DOC_SELECT.replace(',pqr_numbers', ''))
+        .eq('category', 'weld_procedure')
+        .order('title', { ascending: true })
+        .limit(400)) as typeof result
+    }
     if (result.error && isMissingColumnError(result.error.message, /base_metal_other/i)) {
       showToast('Run supabase/migration-resource-documents-base-metal-other.sql in Supabase SQL Editor first.')
       result = (await supabase
@@ -425,6 +436,7 @@ export function ResourcesPage() {
   const [pwhtTemperature, setPwhtTemperature] = useState('')
   const [pwhtTime, setPwhtTime] = useState('')
   const [hfApproved, setHfApproved] = useState(false)
+  const [pqrNumbers, setPqrNumbers] = useState('')
   // Procedure-specific fields
   const [sopNumber, setSopNumber] = useState('')
   const [revisionNumber, setRevisionNumber] = useState('')
@@ -612,6 +624,7 @@ export function ResourcesPage() {
     setPwhtTemperature('')
     setPwhtTime('')
     setHfApproved(false)
+    setPqrNumbers('')
     setSopNumber('')
     setRevisionNumber('')
     setDateUpdated('')
@@ -661,6 +674,7 @@ export function ResourcesPage() {
     setPwhtTemperature(row.pwht_temperature ?? '')
     setPwhtTime(row.pwht_time ?? '')
     setHfApproved(row.hf_approved ?? false)
+    setPqrNumbers((row.pqr_numbers ?? []).join(', '))
     setSopNumber(row.sop_number ?? '')
     setRevisionNumber(row.revision_number ?? '')
     setDateUpdated(row.date_updated ?? '')
@@ -851,6 +865,9 @@ export function ResourcesPage() {
         pwht_temperature: postWeldHeatTreatRequired ? (pwhtTemperature.trim() || null) : null,
         pwht_time: postWeldHeatTreatRequired ? (pwhtTime.trim() || null) : null,
         hf_approved: hfApproved,
+        ...(editingDoc.category === 'weld_procedure'
+          ? { pqr_numbers: pqrNumbers.split(',').map((item) => item.trim()).filter(Boolean) }
+          : {}),
         sop_number: sopNumber.trim() || null,
         revision_number: revisionNumber.trim() || null,
         date_updated: dateUpdated || null,
@@ -1010,6 +1027,7 @@ export function ResourcesPage() {
       pwhtTemperature,
       pwhtTime,
       hfApproved,
+      pqrNumbers: pqrNumbers.split(',').map((item) => item.trim()).filter(Boolean),
       sopNumber: sopNumber.trim() || undefined,
       revisionNumber: revisionNumber.trim() || undefined,
       dateUpdated: dateUpdated || null,
@@ -1098,7 +1116,13 @@ export function ResourcesPage() {
 
   // ── Active module drill-down ────────────────────────────────────────────
   type ActiveModule = 'weld' | SectionKey
-  const [activeModule, setActiveModule] = useState<ActiveModule | null>(null)
+  const [activeModule, setActiveModule] = useState<ActiveModule | null>(
+    searchParams.get('module') === 'weld' ? 'weld' : null,
+  )
+  const [weldTab, setWeldTab] = useState<'wps' | 'wpq' | 'continuity'>(() => {
+    const tab = searchParams.get('weldTab')
+    return tab === 'wpq' || tab === 'continuity' ? tab : 'wps'
+  })
 
   const MODULE_CARDS = [
     {
@@ -1323,10 +1347,29 @@ export function ResourcesPage() {
           <div>
             <h3 className="resources-module-title">Weld Procedures</h3>
             <p className="placeholder-copy resources-hint">
-              All weld procedure specifications (WPS). Search by title, or use the number lookup to decode a WPS.
+              Weld procedures, welder qualifications, and the continuity log.
             </p>
           </div>
         </div>
+        <div className="weld-qual-tabs">
+          <button type="button" className={weldTab === 'wps' ? 'button-primary' : 'button-secondary'} onClick={() => setWeldTab('wps')}>
+            Weld Procedures
+          </button>
+          <button type="button" className={weldTab === 'wpq' ? 'button-primary' : 'button-secondary'} onClick={() => setWeldTab('wpq')}>
+            Welder Qualifications
+          </button>
+          <button type="button" className={weldTab === 'continuity' ? 'button-primary' : 'button-secondary'} onClick={() => setWeldTab('continuity')}>
+            Continuity Log
+          </button>
+        </div>
+        {weldTab !== 'wps' ? (
+          <WeldQualificationsPanel
+            tab={weldTab}
+            canManage={role === 'admin' || isQualityTeamFlagOwner(qualityTeamLevel)}
+            showToast={showToast}
+          />
+        ) : (
+        <>
         <WpsNumberGuide />
         <div className="report-filters weld-procedure-filters">
           <div className="weld-title-search" ref={weldSearchWrapRef}>
@@ -1411,6 +1454,7 @@ export function ResourcesPage() {
             <thead>
               <tr>
                 <th>Title</th>
+                <th>PQR #</th>
                 <th>WPS Type</th>
                 <th>Category</th>
                 <th>Processes</th>
@@ -1446,6 +1490,7 @@ export function ResourcesPage() {
                       row.title
                     )}
                   </td>
+                  <td>{row.pqr_numbers?.length ? row.pqr_numbers.join(', ') : '-'}</td>
                   <td>{row.wps_type ?? '-'}</td>
                   <td>
                     {row.base_metal_category === 'Other' && row.base_metal_other?.trim()
@@ -1477,11 +1522,13 @@ export function ResourcesPage() {
                 </tr>
               ))}
               {!weldLoading && visibleWeldRows.length === 0 ? (
-                <tr><td colSpan={16} className="table-empty-cell">No weld procedures found.</td></tr>
+                <tr><td colSpan={17} className="table-empty-cell">No weld procedures found.</td></tr>
               ) : null}
             </tbody>
           </table>
         </div>
+        </>
+        )}
       </section>
       ) : null}
 
@@ -2568,6 +2615,16 @@ export function ResourcesPage() {
               {modalMode === 'weld' ? (
                 <>
                   <div className="weld-fields-divider">Weld Procedure Details</div>
+
+                  <label className="modal-label" htmlFor="upload-pqr-numbers">PQR #</label>
+                  <input
+                    id="upload-pqr-numbers"
+                    className="modal-input"
+                    value={pqrNumbers}
+                    onChange={(e) => setPqrNumbers(e.target.value)}
+                    placeholder="Comma-separated PQR numbers"
+                    disabled={uploading}
+                  />
 
                   <label className="modal-label" htmlFor="upload-wps-type">WPS Type</label>
                   <select
