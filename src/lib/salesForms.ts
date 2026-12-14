@@ -171,7 +171,7 @@ export type SalesFormRow = {
   updated_at: string
 }
 
-export const MPS_REPS = [
+export const JS_REPS = [
   'AEF', 'Allied', 'AJF', 'BA', 'Camp Associates', 'CD', 'CPL', 'DMH', 'Dane Diversified',
   'HPM', 'JAC', 'JPO', 'JRS', 'MES', 'MJB', 'MK', 'MPL', 'MP1', 'NC', 'RAE', 'RG', 'SDF',
   'SEM', 'SM', 'SMF', 'Sugar Mnf. Supply', 'TC', 'Viking', 'WIG',
@@ -189,8 +189,8 @@ export const RFQ_JOB_TYPES = [
   'Field Repair', 'Shop Repair', 'Field + Shop', 'Inspect at WF', 'Inspect at FF',
   'Inspect at LL', 'Parts (buy)', 'Parts (make)',
 ]
-export const RFQ_PARTS_BY = ['MPS', 'Cust', 'Notes', 'N/A']
-export const RFQ_OLD_PARTS = ['MPS', 'Customer', 'Notes', 'N/A']
+export const RFQ_PARTS_BY = ['JS', 'Cust', 'Notes', 'N/A']
+export const RFQ_OLD_PARTS = ['JS', 'Customer', 'Notes', 'N/A']
 export const RFQ_YES_NO = ['YES', 'NO', 'Allied']
 export const RFQ_SCREENING = ['NONE', 'Drug', 'Background', 'Drug+Background', 'See Notes']
 export const RFQ_PREVISIT = ['NONE', 'Walkdown', 'Online Training', 'See Notes']
@@ -208,8 +208,56 @@ export const RFQ_SYSTEMS = [
   'HP Steam', 'HRH Steam', 'IP FW', 'IP Steam', 'LP FW', 'LP Steam', 'Process Steam',
   'Safety Valve ASME V', 'Safety Valve ASME UV', 'Turbine',
 ]
-export const RFQ_CALIBRATION = ['MPS Calibrate', 'MPS Tune w/ I&C', 'Customer', 'N/A']
-export const RFQ_MACHINING = ['Site Shop Available', 'MPS shop', 'MPS mobile', 'N/A']
+export const RFQ_CALIBRATION = ['JS Calibrate', 'JS Tune w/ I&C', 'Customer', 'N/A']
+export const RFQ_MACHINING = ['Site Shop Available', 'JS shop', 'JS mobile', 'N/A']
+export const RFQ_PARTS_TYPES = [
+  'ARC', 'Ball', 'Butterfly', 'Check Lift/Swing', 'Check Tilt', 'Control', 'Desuperheater',
+  'Gate', 'Globe', 'SRV', 'Stop Check', 'Hyd Cyl', 'Misc', 'Labor', 'Act Diaph', 'Act Hydr',
+  'Act Manual', 'Act Piston',
+]
+export const RFQ_WORK_SCOPES = [
+  'VALVE open, inspect, assem',
+  'VALVE+ACT open, inspect, assem',
+  'VALVE open, inspect, repair, assem',
+  'VALVE+ACT open, inspect, repair, assem',
+  'TRIM - Install New',
+  'ACTUATOR Rebuild',
+  'ACTUATOR PM [Basic Report]',
+  'Act Elect Shop Repair',
+  'Act Elect Field Repair',
+  'REPLACE - install new valve [Basic Report]',
+  'Profiler Testing [Basic Report]',
+  'REPACK ONLY [Basic Report]',
+  'SRV - Shop VR',
+  'SRV - Field VR/AVK (quote AVK also)',
+  'SRV - Field VR (no quote AVK)',
+  'SRV - Testing (VR follow-up)',
+  'SRV - Testing (standalone)',
+  'REMOVED FROM SCOPE',
+  'PARTS INSPECT',
+]
+export const RFQ_SERVICE_TYPES = ['Steam', 'Water', 'Gas', 'Solid', 'LNG', 'Other']
+export const RFQ_MANUAL_AUTO = ['Manual', 'Auto']
+export const RFQ_END_TYPES = ['Butt', 'Sock', 'RF', 'RJF', 'Thrd']
+export const RFQ_TAG_PIC = ['Yes', 'No', 'none', 'n/a']
+export const RFQ_AC_DC = ['AC', 'DC']
+export const RFQ_ACTUATOR_TYPES = [
+  'Diaphr', 'Piston', 'Hydr', 'Hand', '3/60/460', '3/60/208', '3/60/230', '1/60/115', '1/60/230',
+]
+export const RFQ_FAIL_MODES = ['Spring Close', 'Spring Open', 'Fail in Place']
+export const RFQ_TRIM_QUOTE = ['Together as a Set', 'as Individual Parts', 'N/A']
+export const RFQ_TRIM_KIT = ['Yes', 'No', 'N/A']
+export const RFQ_DELIVERY = ['To Cust', 'To WF', 'To FF', 'To LL', 'See Notes']
+export const RFQ_SCHEDULES = ['5', '10', '20', '40', '80', '120', '160', 'STD', 'XS', 'XXS']
+export const US_STATES = [
+  'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS',
+  'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY',
+  'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV',
+  'WI', 'WY',
+]
+export const BILLING_METHODS = ['Mail', 'Email', 'Fax']
+export const PAYMENT_METHODS = ['Check', 'Credit Card', 'ACH', 'Wire']
+export const PAYMENT_TERMS = ['Due on receipt', 'Net 15', 'Net 30', 'Net 45', 'Net 60', 'COD']
 export const RFQ_BONNET = ['Bolted Bonnet', 'Pressure Seal', 'Packing Only']
 export const RFQ_ASME = ['U', 'UV', 'Non-Code', 'N/A']
 export const RFQ_VALVE_TYPES = [
@@ -293,12 +341,12 @@ export function emptyRfqPayload(submittedBy = ''): RfqPayload {
     state: '', zip: '', contactName: '', jobTitle: '', email: '', phone: '', partsDelivery: '',
     safetyHours: '', screening: '', preVisit: '', specialEquipment: '', jobType: '',
     crane: '', scaffold: '', rigPoints: '', machining: '', calibrations: '',
-    valves: [emptyValveLine(), emptyValveLine(), emptyValveLine()],
+    valves: [emptyValveLine()],
     partsRequestedDelivery: '', partsRep: '', partsCompetitive: '', needQuoteBy: '',
-    quoteValves: [emptyQuoteValve()],
-    actuators: [emptyActuatorLine()],
+    quoteValves: [],
+    actuators: [],
     quoteTrim: '', quoteTrimKit: '',
-    parts: [emptyPartLine()],
+    parts: [],
     knownIssues: '', comments: '', quoteNotes: '', partsComments: '',
     submittedBy, dateSubmitted,
   }
@@ -492,11 +540,11 @@ export function buildRfqPrintHtml(payload: RfqPayload): string {
   <p class="meta">F-0110 · Page 2 of 2</p>
   <table>
     ${fieldRow('Requested Delivery', payload.partsRequestedDelivery)}
-    ${fieldRow('MPS Rep', payload.partsRep || payload.rep)}
+    ${fieldRow('JS Rep', payload.partsRep || payload.rep)}
     ${fieldRow('Competitive Pricing?', payload.partsCompetitive || payload.competitivePricing)}
     ${fieldRow('Need Quote by', payload.needQuoteBy || payload.requiredQuoteDate)}
     ${fieldRow('Quote trim', payload.quoteTrim)}
-    ${fieldRow('Quote MPS Trim Kit (in case)', payload.quoteTrimKit)}
+    ${fieldRow('Quote JS Trim Kit (in case)', payload.quoteTrimKit)}
   </table>
   <h2>Valves</h2>
   <table><thead><tr>
@@ -589,7 +637,7 @@ export function buildNewCustomerPrintHtml(payload: NewCustomerPayload): string {
     ${fieldRow('State', ship.state)}
     ${fieldRow('Zip Code', ship.zip)}
   </table>
-  <h2>MPS Administrative use only</h2>
+  <h2>JS Administrative use only</h2>
   <table>
     ${fieldRow('Check one', payload.adminCheck)}
     ${fieldRow('Notes', payload.adminNotes)}

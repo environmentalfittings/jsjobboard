@@ -26740,17 +26740,71 @@ body.shop-tv-fullscreen-active .page-content {
 .sales-wide-label {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
   font-size: 13px;
+  font-weight: 650;
+  color: #334155;
+  line-height: 1.35;
+}
+
+.sales-form-grid label span,
+.sales-wide-label {
+  white-space: normal;
+  overflow: visible;
 }
 
 .sales-form-grid input,
 .sales-form-grid select,
-.sales-wide-label textarea,
-.sales-line-table input,
-.sales-line-table select {
+.sales-wide-label textarea {
   width: 100%;
   box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-weight: 500;
+}
+
+.sales-form-grid select {
+  cursor: pointer;
+}
+
+.sales-line-list {
+  display: grid;
+  gap: 12px;
+}
+
+.sales-line-card {
+  background: #fff;
+  border: 1px solid #dbe3ee;
+  border-radius: 12px;
+  padding: 12px 14px 14px;
+}
+
+.sales-line-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.sales-line-card header strong {
+  color: #1e3a8a;
+}
+
+.sales-remove {
+  border: 1px solid #fecaca;
+  background: #fff;
+  color: #9b1c1c;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 .sales-line-head {
