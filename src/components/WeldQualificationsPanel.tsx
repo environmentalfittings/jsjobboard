@@ -4,20 +4,28 @@ import { supabase } from '../lib/supabase'
 import { resourceDocumentPublicUrl } from '../lib/resourceDocuments'
 import { WELD_MODES, WELD_PROCESSES, type WeldMode, type WeldProcess } from '../lib/resourceDocuments'
 import {
+  buildContinuityHistoryHtml,
   buildContinuityLogHtml,
+  continuityActionLabel,
   continuityCellMark,
+  formatContinuityDay,
+  formatContinuityWhen,
+  historyJobLabel,
   loadContinuity,
+  loadContinuityHistory,
   loadWeldEmployees,
   loadWpqDocs,
   loadWpsDocs,
   localToday,
   monthStart,
   printContinuityLog,
+  removeContinuityMonth,
   setEmployeeWelder,
   upsertContinuityMonth,
   welderChoiceLabel,
   wpqStatus,
   wpqStatusLabel,
+  type ContinuityHistoryRow,
   type ContinuityRow,
   type JointOrOverlay,
   type WeldEmployee,
@@ -105,6 +113,8 @@ export function WeldQualificationsPanel({ tab, canManage, showToast }: Props) {
   const [wps, setWps] = useState<WpsDoc[]>([])
   const [wpqs, setWpqs] = useState<WpqDoc[]>([])
   const [continuity, setContinuity] = useState<ContinuityRow[]>([])
+  const [history, setHistory] = useState<ContinuityHistoryRow[]>([])
+  const [historyError, setHistoryError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [welderFilter, setWelderFilter] = useState('')
   const [processFilter, setProcessFilter] = useState('')
@@ -117,20 +127,27 @@ export function WeldQualificationsPanel({ tab, canManage, showToast }: Props) {
   const [saving, setSaving] = useState(false)
   const [stampEdits, setStampEdits] = useState<Record<string, string>>({})
   const [cellNote, setCellNote] = useState<{ wpqId: number; month: string; note: string; job: string } | null>(null)
+  const [cellDetail, setCellDetail] = useState<ContinuityRow | null>(null)
+  const [removeReason, setRemoveReason] = useState('')
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const [historyNewestFirst, setHistoryNewestFirst] = useState(true)
 
   const reload = useCallback(async () => {
-    const [employeeRes, wpsRes, wpqRes, continuityRes] = await Promise.all([
+    const [employeeRes, wpsRes, wpqRes, continuityRes, historyRes] = await Promise.all([
       loadWeldEmployees(),
       loadWpsDocs(),
       loadWpqDocs(),
       loadContinuity(),
+      loadContinuityHistory(),
     ])
     const message = employeeRes.error || wpsRes.error || wpqRes.error || continuityRes.error
     setError(message)
+    setHistoryError(historyRes.error)
     setEmployees(employeeRes.rows)
     setWps(wpsRes.rows)
     setWpqs(wpqRes.rows)
     setContinuity(continuityRes.rows)
+    setHistory(historyRes.rows)
   }, [])
 
   useEffect(() => {
@@ -278,8 +295,48 @@ export function WeldQualificationsPanel({ tab, canManage, showToast }: Props) {
       wpqs,
       wps,
       continuity,
+      history,
     })
     printContinuityLog(html)
+  }
+
+  const wpqLabel = (id: number) => {
+    const row = wpqs.find((item) => item.id === id)
+    return row?.wpq_number || row?.title || String(id)
+  }
+
+  const yearHistory = history
+    .filter((row) => row.welder_employee_id === logWelderId && row.month.startsWith(String(year)))
+    .slice()
+    .sort((a, b) =>
+      historyNewestFirst ? b.changed_at.localeCompare(a.changed_at) : a.changed_at.localeCompare(b.changed_at),
+    )
+
+  const printHistory = () => {
+    const welder = welders.find((row) => row.id === logWelderId)
+    printContinuityLog(
+      buildContinuityHistoryHtml({
+        welderName: welder?.full_name || 'Welder',
+        year,
+        rows: yearHistory,
+        wpqLabel,
+      }),
+    )
+  }
+
+  const removeMark = async () => {
+    if (!cellDetail || !canManage) return
+    if (!removeReason.trim()) {
+      showToast('Enter a reason before removing this mark')
+      return
+    }
+    const message = await removeContinuityMonth(cellDetail.id, removeReason)
+    if (message) showToast(message)
+    else {
+      setCellDetail(null)
+      setRemoveReason('')
+      await reload()
+    }
   }
 
   if (error) {
@@ -483,7 +540,15 @@ export function WeldQualificationsPanel({ tab, canManage, showToast }: Props) {
             <button type="button" className="button-secondary" onClick={() => openPrint(true)}>
               Print all welders
             </button>
+            <button type="button" className="button-secondary" onClick={() => setHistoryOpen(true)}>
+              Change history
+            </button>
           </div>
+          {historyError ? (
+            <p className="status-breakdown-note">
+              {historyError}. Run migration-weld-continuity-audit.sql in Supabase, then refresh.
+            </p>
+          ) : null}
           {renderLog()}
         </>
       )}
@@ -646,6 +711,120 @@ export function WeldQualificationsPanel({ tab, canManage, showToast }: Props) {
         </div>
       ) : null}
 
+      {cellDetail ? (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card weld-qual-form">
+            <h3>
+              {cellDetail.month.slice(0, 7)} · {wpqLabel(cellDetail.wpq_document_id)}
+            </h3>
+            <p>
+              Marked by {cellDetail.entered_by || '—'} on {formatContinuityWhen(cellDetail.created_at)}
+            </p>
+            <p>
+              Source:{' '}
+              {cellDetail.source === 'traveler' ? 'Traveler' : cellDetail.source === 'import' ? 'Import' : 'Manual'}
+            </p>
+            <h4>Jobs</h4>
+            {cellDetail.job_links.length === 0 ? <p>No job recorded.</p> : null}
+            <ul>
+              {cellDetail.job_links.map((link, index) => (
+                <li key={`${link.valveId}-${link.addedAt}-${index}`}>
+                  {link.valveId || 'Job'} — added by {link.addedBy || '—'}
+                  {link.addedAt ? ` on ${formatContinuityWhen(link.addedAt)}` : ''}
+                </li>
+              ))}
+            </ul>
+            <p>Notes: {cellDetail.notes || '—'}</p>
+            <h4>History</h4>
+            <ul>
+              {history
+                .filter((row) => row.continuity_id === cellDetail.id)
+                .slice()
+                .sort((a, b) => b.changed_at.localeCompare(a.changed_at))
+                .map((row) => (
+                  <li key={row.id}>
+                    {formatContinuityWhen(row.changed_at)} — {row.changed_by_name || '—'} —{' '}
+                    {continuityActionLabel(row.action)}
+                    {row.reason ? ` — ${row.reason}` : ''}
+                  </li>
+                ))}
+            </ul>
+            {canManage ? (
+              <label>
+                Reason to remove
+                <input value={removeReason} onChange={(e) => setRemoveReason(e.target.value)} />
+              </label>
+            ) : null}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button-secondary"
+                onClick={() => {
+                  setCellDetail(null)
+                  setRemoveReason('')
+                }}
+              >
+                Close
+              </button>
+              {canManage ? (
+                <button type="button" className="button-primary" onClick={() => void removeMark()}>
+                  Remove mark
+                </button>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {historyOpen ? (
+        <div className="modal-backdrop" role="dialog" aria-modal="true">
+          <div className="modal-card weld-qual-form">
+            <h3>Change history</h3>
+            <div className="modal-actions">
+              <button type="button" className="button-secondary" onClick={() => setHistoryNewestFirst((value) => !value)}>
+                Sort by date ({historyNewestFirst ? 'newest first' : 'oldest first'})
+              </button>
+              <button type="button" className="button-secondary" onClick={printHistory}>
+                Print history
+              </button>
+              <button type="button" className="button-secondary" onClick={() => setHistoryOpen(false)}>
+                Close
+              </button>
+            </div>
+            <table className="resources-table">
+              <thead>
+                <tr>
+                  <th>
+                    <button type="button" className="weld-qual-cell" onClick={() => setHistoryNewestFirst((value) => !value)}>
+                      Date
+                    </button>
+                  </th>
+                  <th>Who</th>
+                  <th>Action</th>
+                  <th>WPQ</th>
+                  <th>Month</th>
+                  <th>Job</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                {yearHistory.map((row) => (
+                  <tr key={row.id}>
+                    <td>{formatContinuityWhen(row.changed_at)}</td>
+                    <td>{row.changed_by_name || '—'}</td>
+                    <td>{continuityActionLabel(row.action)}</td>
+                    <td>{wpqLabel(row.wpq_document_id)}</td>
+                    <td>{row.month.slice(0, 7)}</td>
+                    <td>{historyJobLabel(row) || '—'}</td>
+                    <td>{row.reason || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : null}
+
       {cellNote ? (
         <div className="modal-backdrop" role="dialog" aria-modal="true">
           <div className="modal-card">
@@ -739,16 +918,17 @@ export function WeldQualificationsPanel({ tab, canManage, showToast }: Props) {
                               disabled={future || (!canMark && !hit)}
                               title={
                                 hit
-                                  ? hit.job_links.map((link) => link.valveId).filter(Boolean).join(', ') || hit.notes || 'Welded'
+                                  ? `Marked by ${hit.entered_by || '—'}, ${formatContinuityDay(hit.created_at)}${
+                                      hit.job_links.map((link) => link.valveId).filter(Boolean).length
+                                        ? ` · ${hit.job_links.map((link) => link.valveId).filter(Boolean).join(', ')}`
+                                        : ''
+                                    }`
                                   : undefined
                               }
                               onClick={() => {
                                 if (hit) {
-                                  const jobs = hit.job_links
-                                    .map((link) => link.valveId)
-                                    .filter(Boolean)
-                                    .join(', ')
-                                  showToast(jobs ? `Jobs: ${jobs}` : hit.notes || 'Welded this month')
+                                  setCellDetail(hit)
+                                  setRemoveReason('')
                                   return
                                 }
                                 if (!canMark || future) return

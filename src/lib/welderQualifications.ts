@@ -55,6 +55,25 @@ export type ContinuityJobLink = {
   itpItemId: string | null
   wpsDocumentId: number | null
   source: ContinuitySource
+  addedBy: string
+  addedAt: string
+}
+
+export type ContinuityHistoryAction = 'marked' | 'job_added' | 'note_changed' | 'removed'
+
+export type ContinuityHistoryRow = {
+  id: number
+  continuity_id: number
+  welder_employee_id: string
+  wpq_document_id: number
+  month: string
+  action: ContinuityHistoryAction
+  changed_by_user_id: string | null
+  changed_by_name: string
+  changed_at: string
+  reason: string
+  before: Record<string, unknown> | null
+  after: Record<string, unknown> | null
 }
 
 export type ContinuityRow = {
@@ -69,6 +88,10 @@ export type ContinuityRow = {
   wps_document_id: number | null
   job_links: ContinuityJobLink[]
   entered_by: string
+  entered_by_user_id: string | null
+  created_at: string
+  updated_by_user_id: string | null
+  updated_at: string | null
   notes: string
 }
 
@@ -223,11 +246,76 @@ function mapContinuity(row: Record<string, unknown>): ContinuityRow {
             ? null
             : Number(item.wpsDocumentId ?? item.wps_document_id),
         source: item.source === 'traveler' || item.source === 'import' ? item.source : 'manual',
+        addedBy: String(item.addedBy ?? item.added_by ?? ''),
+        addedAt: String(item.addedAt ?? item.added_at ?? ''),
       }
     }),
     entered_by: String(row.entered_by ?? ''),
+    entered_by_user_id: row.entered_by_user_id == null ? null : String(row.entered_by_user_id),
+    created_at: String(row.created_at ?? ''),
+    updated_by_user_id: row.updated_by_user_id == null ? null : String(row.updated_by_user_id),
+    updated_at: row.updated_at == null ? null : String(row.updated_at),
     notes: String(row.notes ?? ''),
   }
+}
+
+function mapHistory(row: Record<string, unknown>): ContinuityHistoryRow {
+  const action = row.action
+  return {
+    id: Number(row.id),
+    continuity_id: Number(row.continuity_id),
+    welder_employee_id: String(row.welder_employee_id ?? ''),
+    wpq_document_id: Number(row.wpq_document_id),
+    month: String(row.month ?? '').slice(0, 10),
+    action:
+      action === 'job_added' || action === 'note_changed' || action === 'removed' ? action : 'marked',
+    changed_by_user_id: row.changed_by_user_id == null ? null : String(row.changed_by_user_id),
+    changed_by_name: String(row.changed_by_name ?? ''),
+    changed_at: String(row.changed_at ?? ''),
+    reason: String(row.reason ?? ''),
+    before: row.before && typeof row.before === 'object' ? (row.before as Record<string, unknown>) : null,
+    after: row.after && typeof row.after === 'object' ? (row.after as Record<string, unknown>) : null,
+  }
+}
+
+export function continuityActionLabel(action: ContinuityHistoryAction): string {
+  if (action === 'job_added') return 'Job added'
+  if (action === 'note_changed') return 'Note changed'
+  if (action === 'removed') return 'Removed'
+  return 'Marked'
+}
+
+export function formatContinuityWhen(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString()
+}
+
+export function formatContinuityDay(value: string | null | undefined): string {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) {
+    const [year, month, day] = value.slice(0, 10).split('-')
+    if (year && month && day) return `${month}/${day}/${year}`
+    return value
+  }
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${month}/${day}/${date.getFullYear()}`
+}
+
+export function historyJobLabel(row: ContinuityHistoryRow): string {
+  const links = Array.isArray(row.after?.job_links) ? row.after.job_links : []
+  const jobs = links
+    .map((link) => {
+      const item = (link ?? {}) as Record<string, unknown>
+      return String(item.valveId ?? item.valve_id ?? '').trim()
+    })
+    .filter(Boolean)
+  if (jobs.length) return jobs.join(', ')
+  const valve = row.after?.valve_id ?? row.before?.valve_id
+  return valve == null ? '' : String(valve)
 }
 
 export function missingWeldSchema(message: string | undefined): boolean {
@@ -273,6 +361,43 @@ export async function loadWpqDocs(): Promise<{ rows: WpqDoc[]; error: string | n
   return { rows: ((data ?? []) as Record<string, unknown>[]).map(mapWpq), error: null }
 }
 
+export async function loadContinuityHistory(
+  welderId?: string,
+): Promise<{ rows: ContinuityHistoryRow[]; error: string | null }> {
+  let query = supabase.from('welder_continuity_history').select('*').order('changed_at', { ascending: false })
+  if (welderId) query = query.eq('welder_employee_id', welderId)
+  const { data, error } = await query
+  if (error) return { rows: [], error: error.message }
+  return { rows: ((data ?? []) as Record<string, unknown>[]).map(mapHistory), error: null }
+}
+
+export async function currentContinuityActorName(): Promise<string> {
+  const { data } = await supabase.auth.getUser()
+  const uid = data.user?.id
+  if (!uid) return ''
+  const { data: employee } = await supabase
+    .from('employees')
+    .select('full_name')
+    .eq('auth_user_id', uid)
+    .maybeSingle()
+  const employeeName = String(employee?.full_name ?? '').trim()
+  if (employeeName) return employeeName
+  const { data: profile } = await supabase.from('profiles').select('full_name').eq('id', uid).maybeSingle()
+  const profileName = String(profile?.full_name ?? '').trim()
+  if (profileName) return profileName
+  return data.user?.email?.trim() || ''
+}
+
+export async function removeContinuityMonth(id: number, reason: string): Promise<string | null> {
+  const trimmed = reason.trim()
+  if (!trimmed) return 'A reason is required to remove a continuity mark.'
+  const { error } = await supabase.rpc('remove_continuity_month', {
+    p_id: id,
+    p_reason: trimmed,
+  })
+  return error?.message ?? null
+}
+
 export async function loadContinuity(welderId?: string): Promise<{ rows: ContinuityRow[]; error: string | null }> {
   let query = supabase.from('welder_continuity').select('*').order('month', { ascending: false })
   if (welderId) query = query.eq('welder_employee_id', welderId)
@@ -310,7 +435,8 @@ export async function upsertContinuityMonth(input: {
   wpqDocumentId: number
   month: string
   source: ContinuitySource
-  enteredBy: string
+  /** Ignored. The database trigger records the signed-in user. */
+  enteredBy?: string
   notes?: string
   valveId?: string | null
   valveRowId?: number | null
@@ -331,6 +457,8 @@ export async function upsertContinuityMonth(input: {
     return 'That WPQ belongs to a different welder. It cannot be used on this continuity log.'
   }
 
+  const addedBy = await currentContinuityActorName()
+  const addedAt = new Date().toISOString()
   const link: ContinuityJobLink | null =
     input.valveId || input.wpsDocumentId
       ? {
@@ -339,6 +467,8 @@ export async function upsertContinuityMonth(input: {
           itpItemId: input.itpItemId ?? null,
           wpsDocumentId: input.wpsDocumentId ?? null,
           source: input.source,
+          addedBy,
+          addedAt,
         }
       : null
 
@@ -361,7 +491,6 @@ export async function upsertContinuityMonth(input: {
       itp_item_id: input.itpItemId ?? null,
       wps_document_id: input.wpsDocumentId ?? null,
       job_links: link ? [link] : [],
-      entered_by: input.enteredBy,
       notes: input.notes?.trim() || '',
     })
     if (error && /duplicate|unique/i.test(error.message)) {
@@ -486,10 +615,33 @@ export function buildContinuityLogHtml(input: {
   wpqs: WpqDoc[]
   wps: WpsDoc[]
   continuity: ContinuityRow[]
+  history?: ContinuityHistoryRow[]
 }): string {
   const today = localToday()
+  const history = input.history ?? []
   const pages = input.welders.map((welder) => {
     const rows = input.wpqs.filter((wpq) => wpq.welder_employee_id === welder.id && !wpq.revoked_at)
+    const yearHistory = history
+      .filter((row) => row.welder_employee_id === welder.id && row.month.startsWith(String(input.year)))
+      .slice()
+      .sort((a, b) => b.changed_at.localeCompare(a.changed_at))
+    const last = yearHistory[0]
+    const entries = input.continuity
+      .filter((row) => row.welder_employee_id === welder.id && row.month.startsWith(String(input.year)))
+      .slice()
+      .sort((a, b) => a.month.localeCompare(b.month))
+      .map((row) => {
+        const wpq = input.wpqs.find((item) => item.id === row.wpq_document_id)
+        const jobs = row.job_links.map((link) => link.valveId).filter(Boolean).join(', ') || row.valve_id || '—'
+        return `<tr>
+          <td>${escapeHtml(row.month.slice(0, 7))}</td>
+          <td>${escapeHtml(wpq?.wpq_number || wpq?.title || String(row.wpq_document_id))}</td>
+          <td>${escapeHtml(row.entered_by || '—')}</td>
+          <td>${escapeHtml(formatContinuityWhen(row.created_at))}</td>
+          <td>${escapeHtml(jobs)}</td>
+        </tr>`
+      })
+      .join('')
     const sections: { title: string; kind: JointOrOverlay }[] = [
       { title: 'Manual/Machine Joint', kind: 'Joint' },
       { title: 'Manual/Machine Overlay', kind: 'Overlay' },
@@ -532,6 +684,12 @@ export function buildContinuityLogHtml(input: {
       <p>Welder Name: ${escapeHtml(welder.full_name)} &nbsp;&nbsp; Stamp: ${escapeHtml(welder.welder_stamp || '—')}</p>
       <p>X Denotes Welded That Month &nbsp;&nbsp; () Denotes Did Not Weld That Month</p>
       ${body}
+      <p>Last change: ${escapeHtml(last ? `${last.changed_by_name || '—'}, ${formatContinuityWhen(last.changed_at)}` : '—')}</p>
+      <h3>Entries</h3>
+      <table>
+        <thead><tr><th>Month</th><th>WPQ</th><th>Marked by</th><th>Date</th><th>Job</th></tr></thead>
+        <tbody>${entries || '<tr><td colspan="5">None</td></tr>'}</tbody>
+      </table>
       <p class="sign">Checked By: ______________________________ &nbsp; Date: ______________</p>
     </section>`
   })
@@ -551,6 +709,40 @@ export function buildContinuityLogHtml(input: {
 export function printContinuityLog(html: string): void {
   const preview = openPreviewWindow()
   showHtmlPreview(html, preview)
+}
+
+export function buildContinuityHistoryHtml(input: {
+  welderName: string
+  year: number
+  rows: ContinuityHistoryRow[]
+  wpqLabel: (id: number) => string
+}): string {
+  const lines = input.rows
+    .map(
+      (row) => `<tr>
+        <td>${escapeHtml(formatContinuityWhen(row.changed_at))}</td>
+        <td>${escapeHtml(row.changed_by_name || '—')}</td>
+        <td>${escapeHtml(continuityActionLabel(row.action))}</td>
+        <td>${escapeHtml(input.wpqLabel(row.wpq_document_id))}</td>
+        <td>${escapeHtml(row.month.slice(0, 7))}</td>
+        <td>${escapeHtml(historyJobLabel(row) || '—')}</td>
+        <td>${escapeHtml(row.reason || '—')}</td>
+      </tr>`,
+    )
+    .join('')
+  return `<!doctype html><html><head><meta charset="utf-8"><title>Continuity change history</title>
+    <style>
+      body { font-family: Arial, sans-serif; color: #111; }
+      table { width: 100%; border-collapse: collapse; font-size: 12px; }
+      th, td { border: 1px solid #333; padding: 4px; text-align: left; }
+    </style></head><body>
+    <h1>Continuity change history</h1>
+    <p>${escapeHtml(input.welderName)} · ${input.year}</p>
+    <table>
+      <thead><tr><th>Date</th><th>Who</th><th>Action</th><th>WPQ</th><th>Month</th><th>Job</th><th>Reason</th></tr></thead>
+      <tbody>${lines || '<tr><td colspan="7">None</td></tr>'}</tbody>
+    </table>
+    </body></html>`
 }
 
 export type TravelerWeldCatalog = {
