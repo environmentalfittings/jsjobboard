@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { WeldQualificationsPanel } from '../components/WeldQualificationsPanel'
+import { SalesFormsPanel } from '../components/SalesFormsPanel'
 import { isQualityTeamFlagOwner } from '../lib/qualityTeam'
 import { EmployeeTrainingPanel } from '../components/EmployeeTrainingPanel'
 import { LookupAddSelect } from '../components/LookupAddSelect'
@@ -1115,10 +1116,12 @@ export function ResourcesPage() {
   }
 
   // ── Active module drill-down ────────────────────────────────────────────
-  type ActiveModule = 'weld' | SectionKey
-  const [activeModule, setActiveModule] = useState<ActiveModule | null>(
-    searchParams.get('module') === 'weld' ? 'weld' : null,
-  )
+  type ActiveModule = 'weld' | 'sales' | SectionKey
+  const [activeModule, setActiveModule] = useState<ActiveModule | null>(() => {
+    const module = searchParams.get('module')
+    if (module === 'weld' || module === 'sales') return module
+    return null
+  })
   const [weldTab, setWeldTab] = useState<'wps' | 'wpq' | 'continuity'>(() => {
     const tab = searchParams.get('weldTab')
     return tab === 'wpq' || tab === 'continuity' ? tab : 'wps'
@@ -1196,6 +1199,16 @@ export function ResourcesPage() {
       bg: '#fff7ed',
       border: '#f97316',
       count: (sectionDocs['relief_valve_spec_books'] ?? []).length,
+    },
+    {
+      key: 'sales' as const,
+      title: 'Sales',
+      description: 'RFQ and new customer forms for salespeople to fill out.',
+      icon: '💼',
+      color: '#1e3a8a',
+      bg: '#eff6ff',
+      border: '#2563eb',
+      count: 2,
     },
   ]
 
@@ -1330,9 +1343,11 @@ export function ResourcesPage() {
                   <p className="resources-module-card-desc">{m.description}</p>
                 </div>
                 <div className="resources-module-card-footer" style={{ color: m.color }}>
-                  {m.key === 'employee_training'
-                    ? `${m.count} training${m.count !== 1 ? 's' : ''}`
-                    : `${m.count} document${m.count !== 1 ? 's' : ''}`}
+                  {m.key === 'sales'
+                    ? '2 forms'
+                    : m.key === 'employee_training'
+                      ? `${m.count} training${m.count !== 1 ? 's' : ''}`
+                      : `${m.count} document${m.count !== 1 ? 's' : ''}`}
                 </div>
               </button>
             ))}
@@ -1534,6 +1549,15 @@ export function ResourcesPage() {
 
       {activeModule === 'employee_training' ? (
         <EmployeeTrainingPanel canWrite={canWrite} onCountsChange={() => void refreshTrainingCount()} />
+      ) : null}
+
+      {activeModule === 'sales' ? (
+        <SalesFormsPanel
+          canFill={role !== 'viewer'}
+          canEditAdmin={role === 'admin' || role === 'manager'}
+          actorName={username}
+          actorUserId={user?.id ?? null}
+        />
       ) : null}
 
       {/* ── Simple module drill-down (IOMs / Procedures / QA/QC) ─────────── */}

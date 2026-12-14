@@ -26676,4 +26676,126 @@ body.shop-tv-fullscreen-active .page-content {
   padding-left: 18px;
 }
 
+.sales-form-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 16px;
+  margin: 16px 0 24px;
+}
+
+.sales-form-card,
+.sales-saved-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  padding: 16px 18px;
+  border: 1.5px solid #bfdbfe;
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.sales-form-card strong,
+.sales-saved-row strong {
+  color: #1e3a8a;
+  font-size: 16px;
+}
+
+.sales-form-card span,
+.sales-saved-row span {
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.sales-saved-title {
+  margin: 8px 0;
+}
+
+.sales-saved-list {
+  display: grid;
+  gap: 8px;
+}
+
+.sales-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sales-form h4 {
+  margin: 8px 0 0;
+}
+
+.sales-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px 12px;
+}
+
+.sales-form-grid label,
+.sales-wide-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.sales-form-grid input,
+.sales-form-grid select,
+.sales-wide-label textarea,
+.sales-line-table input,
+.sales-line-table select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sales-line-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.sales-line-table-wrap {
+  overflow-x: auto;
+}
+
+.sales-line-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 980px;
+}
+
+.sales-line-table th,
+.sales-line-table td {
+  border: 1px solid #e2e8f0;
+  padding: 4px;
+  font-size: 12px;
+  vertical-align: top;
+}
+
+.sales-line-table th {
+  background: #f8fafc;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sales-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.sales-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
 
