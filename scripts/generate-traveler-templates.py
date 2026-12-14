@@ -35,6 +35,10 @@ def step(sec, area, name, ref, fields=(), photo=None, hold=False, key=None, lock
     return dict(sec=sec, area=area, name=name, ref=ref, key=key, locked=locked, hold=hold, photo=photo,
                 fields=[x if isinstance(x, dict) else fld(x) for x in fields])
 
+# Valve type (3rd value of each T entry) must be a value from the job board's Valve type list
+# (Admin > Manage lists), or jobs never see the template. Pressure seal, angle and piston
+# variants live under Gate / Globe / Check and are told apart by the template name.
+
 # ---------- shared blocks ----------
 BASIC = ["Type", "Customer", "Purchase Order #", "Customer ID", "Tag #", "Location ID", "Manufacturer",
          "Manufacturer SN", "Figure Number", "Drawing Number", "Size", "Pressure",
@@ -244,7 +248,7 @@ T["c"] = ("Orbit Valve", "repair", "ORBIT", std([
     step(I, "Fitting", "Seat record", "Seat", ["Seat type", "Seat dimension", "Seat pocket dimension"]),
     step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)]))
 
-T["d"] = ("Piston Check", "repair", "Piston Check", std([
+T["d"] = ("Piston Check", "repair", "Check", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record",
          GASKET + STUDS + ["Relief valve type", "Relief valve model number", "Relief valve manufacturer"]),
     step(I, "Teardown", "Critical dimensions", "Dimensions", flange()),
@@ -260,7 +264,7 @@ T["f"] = ("Pressure Seal Check Valve", "repair", "Check", std([
     step(I, "Machine 1", "Pressure seal area", "Pressure Seal", PSEAL),
     step(A, "Assembly", "Assemble and torque", "Torque", PSEAL_TORQUE)]))
 
-T["g"] = ("Pressure Seal Gate Valve", "repair", "Pressure Seal Gate", std([
+T["g"] = ("Pressure Seal Gate Valve", "repair", "Gate", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", SEALRING + STUDS),
     step(I, "Teardown", "Critical dimensions", "Dimensions", flange()),
     step(I, "Machine 1", "Stem dimensions", "Stem", STEM),
@@ -271,7 +275,7 @@ T["g"] = ("Pressure Seal Gate Valve", "repair", "Pressure Seal Gate", std([
     step(I, "Machine 1", "Pressure seal area", "Pressure Seal", PSEAL),
     step(A, "Assembly", "Assemble and torque", "Torque", PSEAL_TORQUE)]))
 
-T["h"] = ("Pressure Seal Globe Valve", "repair", "Pressure Seal Globe", std([
+T["h"] = ("Pressure Seal Globe Valve", "repair", "Globe", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", SEALRING + STUDS),
     step(I, "Teardown", "Critical dimensions", "Dimensions", flange()),
     step(I, "Machine 1", "Stem dimensions", "Stem", STEM),
@@ -414,7 +418,7 @@ T["j"] = ("Pipeline Gate", "repair", "Pipeline Gate", std([
           "Pocket B spring landing to back of pocket", "Pocket to pocket spring landing"]),
     step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)], cavity=True))
 
-T["k"] = ("Angle Globe Valve", "repair", "Angle Globe", std([
+T["k"] = ("Angle Globe Valve", "repair", "Globe", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", GASKET + STUDS),
     step(I, "Teardown", "Critical dimensions", "Dimensions",
          flange(c=False) + ["Does valve have a bypass ?", "Size of bypass"]),
@@ -507,7 +511,7 @@ def oem(names):
     for n in names: out += [f"{n} - OEM", f"{n} - As found"]
     return out
 T["r"] = ("Relief Valve - VR", "repair", "Relief Valve", [
-    step("receipt", "PRV Teardown", "Receive valve and record original nameplate", "Nameplate", PRV_BASIC,
+    step("receipt", "PRV Teardown", "Receive valve and record original data plate", "Data Plate", PRV_BASIC,
          photo=("As-found condition photos", 4, 8)),
     step("receipt", "PRV Teardown", "Preliminary (pre) test", "Pre-Test",
          RECEIPT_INSP + ["Valve disassembled ?", "Broken spring ?",
@@ -535,12 +539,12 @@ T["r"] = ("Relief Valve - VR", "repair", "Relief Valve", [
           "Valve tightness | Pass | Fail", "Back pressure test | Pass | Fail", "BP test pressure"] + pops()
          + ["Average", "Result | Pass | Fail", "Fail reason"], photo=("Test photos", 0, 6)),
     step("final", "Testing", "Locking and sealing", "Seal"),
-    step("final", "Testing", "Repair nameplate and VR stamp applied", "VR Stamp",
+    step("final", "Testing", "Repair plate and VR stamp applied", "VR Stamp",
          ["VR stamp", "SET", "CDTP", "CAP", "BP", "MODEL", "DATE", "JOB #"], photo=("Nameplate photo", 0, 4)),
 ] + back())
 
 T["s"] = ("Relief Valve - TO", "testonly", "Relief Valve", [
-    step("receipt", "PRV Teardown", "Receive valve and record nameplate", "Nameplate", PRV_BASIC,
+    step("receipt", "PRV Teardown", "Receive valve and record data plate", "Data Plate", PRV_BASIC,
          photo=("As-found condition photos", 4, 8)),
     step("receipt", "PRV Teardown", "Receipt inspection", "Receipt Insp.", RECEIPT_INSP + ["Notes receipt inspection ~"]),
     step("testing", "Testing", "Test", "Test",
@@ -731,6 +735,12 @@ def empty_sel():
                 requireNameplate=False, blockNext=False, sectionId="", shopArea="", sortIndex=None,
                 addToTraveler=False, travelerEntry=None, resourceDocs=[])
 
+JOB_CARD_LABELS = {
+    "customer": "customer", "purchase order #": "po_number", "type": "valve_type", "size": "size",
+    "pressure": "pressure_class", "manufacturer": "manufacturer", "body material": "body_material",
+    "valve id": "valve_id",
+}
+
 def _assign_fields(sid, raw_fields, keymap):
     fields = []
     seq = 0
@@ -743,6 +753,10 @@ def _assign_fields(sid, raw_fields, keymap):
         else:
             seq += 1
             f["id"] = f"{sid}_f{seq:02d}"
+        if "jobCardField" not in f:
+            # Only the basic-information labels copy from the job card; everything else
+            # (test pressures, packing material, packing manufacturer...) must not prefill.
+            f["jobCardField"] = JOB_CARD_LABELS.get(f["label"].strip().lower(), "none")
         if un:
             f["unlockItemIdsByOption"] = {
                 opt: [keymap[k] for k in keys] for opt, keys in un.items()

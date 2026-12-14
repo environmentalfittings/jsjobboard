@@ -8,7 +8,8 @@ import {
 } from './jsTravelerReportArt'
 
 // ---------------------------------------------------------------------------
-// J-S QA/QC Traveler report (Twinseal).
+// J-S QA/QC Traveler report. Twinseal uses its keyed layout; every other template uses the
+// generic section-by-section layout further down.
 // Prints traveler data in the layout of the report the old traveler site produced
 // (docs/reference/Twinseal Traveler.pdf): same sections, labels and order.
 //
@@ -513,6 +514,8 @@ const CSS = `
   .job { font-size: 10pt; font-weight: 700; color: #444; margin: 0 0 1px; }
   .bar { background: #777; color: #fff; font-weight: 700; font-size: 9.5pt; padding: 1px 7px; margin-top: 1px; break-after: avoid; }
   .bar.sub { font-size: 9.5pt; }
+  .bar.sec { background: #333; font-size: 10.5pt; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 5px; }
+  .pgb { break-before: page; }
   .box { border: 1.5px solid #222; padding: 3px 7px 2px; margin-bottom: 1px; break-inside: avoid; }
   .blk { break-inside: avoid; }
   .g { display: grid; column-gap: 8px; row-gap: 2px; align-items: start; }
@@ -546,6 +549,159 @@ const CSS = `
 `
 
 // ---------------------------------------------------------------------------
+// Every other valve type: the same report look, built from the template itself.
+// Used when the traveler has no jt_ keyed fields (Twinseal has its own layout above).
+// Each ITP section becomes a grey bar, each step a titled box with its fields, so a new
+// template or a new step prints without code changes.
+// ---------------------------------------------------------------------------
+type GenericSections = Array<{ secId?: string; secTitle?: string; items: ItpTravelerReportItem[] }>
+
+type GField = { id: string; label: string; value: string; type: string; photos: Photo[] }
+
+function gFields(item: ItpTravelerReportItem): GField[] {
+  const followUps = new Map<string, string>()
+  for (const f of item.fields) {
+    if (f.id.endsWith('__followup') && f.value?.trim()) followUps.set(f.id.slice(0, -'__followup'.length), f.value.trim())
+  }
+  return item.fields
+    .filter((f) => !f.id.endsWith('__followup'))
+    .map((f) => {
+      let value = String(f.value ?? '').trim()
+      const follow = followUps.get(f.id)
+      if (follow) value = /^other$/i.test(value) || !value ? follow : `${value} - ${follow}`
+      return {
+        id: f.id,
+        label: f.label,
+        value,
+        type: f.type ?? 'text',
+        photos: (f.photos ?? []).map((p) => ({ url: p.url, fileName: p.fileName, caption: p.caption, contentType: p.contentType })),
+      }
+    })
+}
+
+function gTech(item: ItpTravelerReportItem) {
+  return `<div class="tech"><span><b>Tech Initials:</b> ${esc(item.techInitials?.trim() ?? '')}</span></div>`
+}
+
+/** Job-card value for a basic-information label, used when the tech left the field empty. */
+function gMetaFallback(label: string, m: JsTravelerReportMeta): string {
+  const t = label.trim().toLowerCase()
+  if (t === 'type') return String(m.valveType ?? '')
+  if (t === 'customer') return String(m.customer ?? '')
+  if (t === 'purchase order #' || t === 'customer po') return String(m.poNumber ?? '')
+  if (t === 'size') return String(m.size ?? '')
+  if (t === 'pressure') return String(m.pressureClass ?? '')
+  if (t === 'manufacturer') return String(m.manufacturer ?? '')
+  if (t === 'notes') return String(m.description ?? '')
+  return ''
+}
+
+function isBasicStep(item: ItpTravelerReportItem) {
+  return item.secId === 'receipt' && item.fields.length > 0
+}
+
+function gBasicInfo(item: ItpTravelerReportItem | undefined, m: JsTravelerReportMeta) {
+  const cells = [kv('Valve Id', String(m.valveId ?? ''))]
+  if (!item) {
+    cells.push(
+      kv('Type', String(m.valveType ?? '')),
+      kv('Customer', String(m.customer ?? '')),
+      kv('Po Number', String(m.poNumber ?? '')),
+      kv('Size', String(m.size ?? '')),
+      kv('Pressure', String(m.pressureClass ?? '')),
+    )
+  } else {
+    for (const f of gFields(item)) {
+      if (f.type === 'picture') continue
+      cells.push(kv(f.label, f.value || gMetaFallback(f.label, m), f.type === 'textarea' ? 'wide' : ''))
+    }
+  }
+  cells.push(kv('Due Date', fmtDate(m.dueDate)))
+  const notes = item?.notes?.trim() ? kv('Notes', item.notes.trim(), 'wide') : ''
+  return `${bar('Basic information')}<div class="box">${grid(4, cells)}${notes}${item ? gTech(item) : ''}</div>`
+}
+
+function gStep(item: ItpTravelerReportItem) {
+  const fields = gFields(item)
+  const cells = fields
+    .filter((f) => f.type !== 'picture')
+    .map((f) => {
+      // Yes/no questions print with their question mark and no colon, like the old report.
+      const label = f.type === 'yes_no' && !f.label.trim().endsWith('?') ? `${f.label.trim()}?` : f.label
+      return kv(label, f.value, f.type === 'textarea' ? 'wide' : '')
+    })
+  const attached = fields
+    .filter((f) => f.type === 'picture')
+    .map((f) => kv(f.label, f.photos.length ? `${f.photos.length} attached (see QA/QC Documents)` : ''))
+  const extra: string[] = []
+  if (item.notes?.trim()) extra.push(kv('Notes', item.notes.trim(), 'wide'))
+  if (item.status === 'flagged') extra.push(kv('Flagged', item.flagReason?.trim() || 'Yes', 'wide'))
+  if (!cells.length && !attached.length) {
+    // Check-off step with no traveler fields: show it was done.
+    cells.push(kv('Complete', item.done ? 'Yes' : ''))
+  }
+  return `<div class="blk">${bar(item.name, true)}<div class="box">${grid(3, [...cells, ...attached])}${extra.join(
+    '',
+  )}${gTech(item)}</div></div>`
+}
+
+function gPhotos(item: ItpTravelerReportItem): Photo[] {
+  return (item.photos ?? []).map((p) => ({ url: p.url, fileName: p.fileName, caption: p.caption, contentType: p.contentType }))
+}
+
+function gImages(all: ItpTravelerReportItem[], basic: ItpTravelerReportItem | undefined) {
+  const out: string[] = []
+  const isAfter = (it: ItpTravelerReportItem) => /\bafter\b|as[- ]left|final/i.test(it.pictureLabel || '')
+  const before = basic ? gPhotos(basic) : []
+  const after = all.filter((it) => it !== basic && isAfter(it)).flatMap(gPhotos)
+  out.push(`<div class="pgb">${bar('Before Images')}${before.length ? photoGrid(before) : '<div class="none">&nbsp;</div>'}</div>`)
+  for (const it of all) {
+    if (it === basic || isAfter(it)) continue
+    const photos = gPhotos(it)
+    if (photos.length) out.push(`${bar(it.pictureLabel?.trim() || `${it.name} photos`)}${photoGrid(photos)}`)
+  }
+  out.push(`${bar('After Images')}${after.length ? photoGrid(after, true) : '<div class="none">&nbsp;</div>'}`)
+  const docs: Photo[] = []
+  for (const it of all) {
+    for (const f of gFields(it)) {
+      if (f.type !== 'picture') continue
+      for (const p of f.photos) docs.push({ ...p, caption: p.caption || f.label })
+    }
+  }
+  out.push(`${bar('QA/QC Documents')}${docs.length ? photoGrid(docs, true) : '<div class="none">&nbsp;</div>'}`)
+  return out.join('')
+}
+
+function buildGenericBody(sections: GenericSections, options: JsTravelerReportOptions, logoSrc: string) {
+  const m = options.meta ?? {}
+  const all = sections.flatMap((s) => s.items)
+  const basic = all.find(isBasicStep)
+  const parts = options.parts ?? []
+  const title = [m.valveType, m.valveId, m.customer].filter(Boolean).join(' - ')
+  const out = [
+    `<header class="hd"><img class="logo" src="${esc(logoSrc)}" alt=""/><span class="ttl">${esc(TITLE)}</span>${
+      options.qrSrc ? `<img class="qr" src="${esc(options.qrSrc)}" alt=""/>` : ''
+    }</header><div class="job">${esc(title)}</div>`,
+    gBasicInfo(basic, m),
+  ]
+  let partsPlaced = false
+  for (const section of sections) {
+    const items = section.items.filter((it) => it !== basic)
+    if (!items.length) continue
+    // Parts Ordered sits before testing, like the old report.
+    if (!partsPlaced && /test|final/i.test(`${section.secId ?? ''} ${section.secTitle ?? ''}`)) {
+      out.push(partsOrdered(parts))
+      partsPlaced = true
+    }
+    out.push(`<div class="bar sec">${esc(section.secTitle || 'Steps')}</div>`)
+    for (const it of items) if (it.id !== 'parts_order') out.push(gStep(it))
+  }
+  if (!partsPlaced) out.push(partsOrdered(parts))
+  out.push(gImages(all, basic))
+  return out.join('\n')
+}
+
+// ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
 function absoluteLogoUrl() {
@@ -573,9 +729,18 @@ export function loadJsLogoSrc(): Promise<string> {
     .catch(() => url)
 }
 
+/** True when the J-S QA/QC report can print this traveler (every template except ValveKeep-only ones). */
+export function reportSupportsJsTravelerPrint(sections: Sections, isValveKeep = false): boolean {
+  if (reportHasJsTravelerFields(sections)) return true
+  return !isValveKeep && sections.some((s) => s.items.length > 0)
+}
+
 export function buildJsTravelerReportHtml(sections: Sections, options?: JsTravelerReportOptions) {
-  const c = collect(sections, options?.meta ?? {})
   const logoSrc = options?.logoSrc ?? absoluteLogoUrl()
+  if (!reportHasJsTravelerFields(sections)) {
+    return wrapReportHtml(buildGenericBody(sections as GenericSections, options ?? {}, logoSrc), options)
+  }
+  const c = collect(sections, options?.meta ?? {})
   const body = [
     header(c, logoSrc, options?.qrSrc),
     basicInfo(c),
@@ -592,6 +757,10 @@ export function buildJsTravelerReportHtml(sections: Sections, options?: JsTravel
     additionalData(c),
     images(c),
   ].join('\n')
+  return wrapReportHtml(body, options)
+}
+
+function wrapReportHtml(body: string, options?: JsTravelerReportOptions) {
   const titleId = String(options?.meta?.valveId ?? '').trim() || 'Traveler'
   return `<!doctype html>
 <html lang="en">

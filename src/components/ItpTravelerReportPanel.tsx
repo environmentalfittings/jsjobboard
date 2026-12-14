@@ -14,7 +14,7 @@ import { ItpLoginQr } from './ItpLoginQr'
 import { ItpOptionalNotes } from './ItpOptionalNotes'
 import { iomProcedureKindLabel, resourceDocumentPublicUrl } from '../lib/resourceDocuments'
 import { isOrderReplacementPartsItem } from '../lib/itpOrderParts'
-import { openJsTravelerReportPrint, reportHasJsTravelerFields } from '../lib/jsTravelerReportPrint'
+import { openJsTravelerReportPrint, reportSupportsJsTravelerPrint } from '../lib/jsTravelerReportPrint'
 import { openReliefValveServiceTravelerPrint } from '../lib/reliefValveServiceTravelerPrint'
 import { exportValveKeepCsv } from '../lib/valveKeepCsvExport'
 import { reportHasValveKeepFields } from '../lib/valveKeepFields'
@@ -422,7 +422,10 @@ export function ItpTravelerReportPanel({
   const [printingJsReport, setPrintingJsReport] = useState(false)
   const allPhotos = collectTravelerPhotos(sections)
   const showValveKeepPrint = useMemo(() => reportHasValveKeepFields(sections), [sections])
-  const showJsReportPrint = useMemo(() => reportHasJsTravelerFields(sections), [sections])
+  const showJsReportPrint = useMemo(
+    () => reportSupportsJsTravelerPrint(sections, showValveKeepPrint),
+    [sections, showValveKeepPrint],
+  )
   const subhead = [meta.valveType, meta.valveId, meta.customer].filter(Boolean).join(' - ')
   const qrUrl =
     valveRowId != null && Number.isFinite(valveRowId) ? buildItpTravelerUrl(valveRowId) : buildShopLoginUrl()
