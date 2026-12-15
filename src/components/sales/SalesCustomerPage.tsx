@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import logo from '../../assets/js-logo.png'
 import { useSalesAccess } from '../../lib/salesAccess'
 import { customerByName, emptyCustomerDetails, insertCustomer, loadSalesCustomers, saveCustomerDetails } from '../../lib/rfqCustomers'
@@ -12,7 +12,7 @@ import {
   saveSalesForm, type NewCustomerPayload, type SalesFormStatus,
 } from '../../lib/salesForms'
 import { openPreviewWindow, showHtmlPreview } from '../../lib/printHtml'
-import { Field, Seg } from './rfqUi'
+import { Field, SalesBackLink, Seg } from './rfqUi'
 import '../../styles/rfq.css'
 
 function normalizeCustomer(raw: unknown): NewCustomerPayload {
@@ -158,7 +158,7 @@ export function SalesCustomerPage() {
       <div className="main" style={{ maxWidth: 900, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="spread">
           <div>
-            <Link className="back" to="/resources/sales">Sales</Link>
+            <SalesBackLink onSave={async () => Boolean(await save(status))} />
             <div className="row"><h1>New customer</h1><span className="chip">{status}</span></div>
           </div>
           <div className="row">

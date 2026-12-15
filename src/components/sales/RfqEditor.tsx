@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useSalesAccess } from '../../lib/salesAccess'
 import { useEmployees } from '../../hooks/useEmployees'
 import { saveNewAssetsFromRfq, findCustomerValves, type FoundValve } from '../../lib/rfqAssets'
@@ -25,25 +25,19 @@ import {
   saveSalesForm, type RfqPayload, type SalesFormStatus,
 } from '../../lib/salesForms'
 import { createSaveLane, keptFormStatus } from '../../lib/rfqSave'
+import {
+  blocksBlankOverwrite, clearBrowserDraft, customerPickNeedsConfirm, finishSuccessfulSave,
+  openRfqDraft, planDraftWrite, readStoredRfqDraft, rfqDraftKey, writeBrowserDraft,
+} from '../../lib/rfqDraft'
 import { openPreviewWindow, showHtmlPreview } from '../../lib/printHtml'
 import { RfqEstimateSection } from './RfqEstimateSection'
-import { BlankList, Card, Combo, Field, Seg } from './rfqUi'
+import { BlankList, Card, Combo, Field, SalesBackLink, Seg } from './rfqUi'
 import '../../styles/rfq.css'
 
 const SECTIONS = ['job', 'valves', 'parts', 'files', 'estimate', 'send'] as const
 type Section = typeof SECTIONS[number]
-const LOCAL_DRAFT = 'jsjb-sales-rfq-draft'
-function draftKey(id: number): string {
-  return `${LOCAL_DRAFT}-${id}`
-}
-
-function readLocalDraft(): RfqPayload | null {
-  try {
-    const raw = localStorage.getItem(LOCAL_DRAFT)
-    return raw ? normalizeRfqPayload(JSON.parse(raw)) : null
-  } catch {
-    return null
-  }
+function readNewDraft(): RfqPayload | null {
+  return readStoredRfqDraft(localStorage.getItem(rfqDraftKey(null)))?.payload ?? null
 }
 
 export function SalesRfqPage() {
@@ -53,7 +47,7 @@ export function SalesRfqPage() {
   const { employees } = useEmployees()
   const section = (SECTIONS.includes(params.section as Section) ? params.section : 'job') as Section
   const routeId = params.id ? Number(params.id) : null
-  const [payload, setPayloadState] = useState<RfqPayload>(() => readLocalDraft() ?? emptyRfqPayload(access.actorName))
+  const [payload, setPayloadState] = useState<RfqPayload>(() => (routeId ? emptyRfqPayload(access.actorName) : readNewDraft() ?? emptyRfqPayload(access.actorName)))
   const [formId, setFormId] = useState<number | null>(routeId)
   const [number, setNumber] = useState<string | null>(null)
   const [status, setStatus] = useState<SalesFormStatus>('draft')
@@ -79,11 +73,16 @@ export function SalesRfqPage() {
   const [blanksOnly, setBlanksOnly] = useState(false)
   const [shown, setShown] = useState(24)
   const [addressOpen, setAddressOpen] = useState(false)
-  const [localNote, setLocalNote] = useState(() => Boolean(readLocalDraft()) && !routeId)
+  const [restoreOffer, setRestoreOffer] = useState(false)
+  const [loaded, setLoaded] = useState(!routeId)
   const updatedAt = useRef<string | null>(null)
   const payloadRef = useRef(payload)
   const skipLoad = useRef<number | null>(null)
-  const baseline = useRef(routeId || readLocalDraft() ? '' : JSON.stringify(payload))
+  const baseline = useRef<string | null>(routeId ? null : JSON.stringify(payload))
+  const serverPayload = useRef<RfqPayload | null>(null)
+  const userEdited = useRef(false)
+  const restoreHold = useRef(false)
+  const loadedRef = useRef(!routeId)
   const persistRef = useRef<(nextStatus?: SalesFormStatus) => Promise<boolean>>(async () => false)
   const formIdRef = useRef<number | null>(routeId)
   const statusRef = useRef<SalesFormStatus>('draft')
@@ -104,6 +103,9 @@ export function SalesRfqPage() {
   const disabled = !access.canFill
 
   const setPayload = useCallback((next: RfqPayload | ((current: RfqPayload) => RfqPayload)) => {
+    userEdited.current = true
+    restoreHold.current = false
+    setRestoreOffer(false)
     setPayloadState((current) => typeof next === 'function' ? next(current) : next)
   }, [])
 
@@ -134,21 +136,12 @@ export function SalesRfqPage() {
       }
       if (!result.row || result.row.form_kind !== 'rfq') return
       const normalized = normalizeRfqPayload(result.row.payload)
-      let shown = normalized
-      let restored = false
-      const stored = localStorage.getItem(draftKey(result.row.id))
-      if (stored) {
-        try {
-          const draft = normalizeRfqPayload(JSON.parse(stored) as unknown)
-          if (JSON.stringify(draft) !== JSON.stringify(normalized)) {
-            shown = draft
-            restored = true
-          }
-        } catch {
-          restored = false
-        }
-      }
-      setPayload(shown)
+      const opened = openRfqDraft(localStorage, result.row.id, normalized, result.row.updated_at)
+      serverPayload.current = normalized
+      userEdited.current = false
+      restoreHold.current = opened.restore
+      setRestoreOffer(opened.restore)
+      setPayloadState(opened.payload)
       setFormId(result.row.id)
       setNumber(result.row.rfq_number ?? null)
       setStatus(result.row.status)
@@ -160,8 +153,9 @@ export function SalesRfqPage() {
       })
       setSavedAt(result.row.updated_at)
       updatedAt.current = result.row.updated_at
-      baseline.current = JSON.stringify(shown)
-      setLocalNote(restored)
+      baseline.current = JSON.stringify(opened.payload)
+      loadedRef.current = true
+      setLoaded(true)
     })
   }, [routeId, setPayload])
 
@@ -173,7 +167,7 @@ export function SalesRfqPage() {
   const persist = useCallback(async (nextStatus?: SalesFormStatus): Promise<boolean> => {
     return lane.current(async () => {
       const accessNow = accessRef.current
-      if (!accessNow.canFill || conflictRef.current) return false
+      if (!accessNow.canFill || conflictRef.current || !loadedRef.current) return false
       let requested = nextStatus
       let passes = 0
       let ok = false
@@ -181,6 +175,10 @@ export function SalesRfqPage() {
         passes += 1
         if (passes > 4) return ok
         const current = payloadRef.current
+        if (serverPayload.current && blocksBlankOverwrite(serverPayload.current, current, userEdited.current)) {
+          setError('This blank form was not saved over the RFQ.')
+          return false
+        }
         const savedJson = JSON.stringify(current)
         const currentStatus = statusRef.current
         const statusToSave = keptFormStatus(currentStatus, requested) as SalesFormStatus
@@ -214,9 +212,11 @@ export function SalesRfqPage() {
         setSavedAt(result.row.updated_at)
         updatedAt.current = result.row.updated_at
         baseline.current = savedJson
-        localStorage.removeItem(LOCAL_DRAFT)
-        localStorage.removeItem(draftKey(result.row.id))
-        setLocalNote(false)
+        serverPayload.current = current
+        userEdited.current = false
+        restoreHold.current = false
+        setRestoreOffer(false)
+        finishSuccessfulSave(localStorage, result.row.id, current, result.row.updated_at)
         setError(null)
         ok = true
         if (!routeIdRef.current) {
@@ -240,12 +240,18 @@ export function SalesRfqPage() {
 
   useEffect(() => {
     if (!access.canFill || conflict) return
-    if (JSON.stringify(payload) === baseline.current) return
-    const key = formId ? draftKey(formId) : LOCAL_DRAFT
-    localStorage.setItem(key, JSON.stringify(payload))
+    const plan = planDraftWrite({
+      loaded: loadedRef.current && loaded,
+      restoreHold: restoreHold.current,
+      payloadJson: JSON.stringify(payload),
+      baselineJson: baseline.current,
+    })
+    if (!plan.write) return
+    writeBrowserDraft(localStorage, formId, payload, updatedAt.current)
+    if (!plan.save) return
     const timer = window.setTimeout(() => { void persistRef.current() }, 1800)
     return () => window.clearTimeout(timer)
-  }, [payload, access.canFill, conflict, formId])
+  }, [payload, access.canFill, conflict, formId, loaded, restoreOffer])
 
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -293,12 +299,35 @@ export function SalesRfqPage() {
     }
   }
 
+  function discardBrowserDraft() {
+    clearBrowserDraft(localStorage, formId)
+    const server = serverPayload.current
+    restoreHold.current = false
+    setRestoreOffer(false)
+    if (!server) return
+    setPayloadState(server)
+    baseline.current = JSON.stringify(server)
+  }
+
+  function keepBrowserDraft() {
+    restoreHold.current = false
+    userEdited.current = true
+    setRestoreOffer(false)
+    baseline.current = null
+    void persist()
+  }
+
   function chooseCustomer(name: string) {
+    const known = customers.map((item) => item.name)
     const locked = ADDRESS_LOCK_KEYS.some((key) => (payload.locked ?? []).includes(key))
     let base = payload
-    if (locked && name !== payload.customerName) {
+    if (customerPickNeedsConfirm(name, payload.customerName, known, locked)) {
       const replace = window.confirm('Replace the address and contact you already typed with this customer’s record?')
-      if (replace) base = unlockAddress(payload)
+      if (!replace) {
+        setPayload(setPayloadField(payload, 'customerName', name))
+        return
+      }
+      base = unlockAddress(payload)
     }
     const named = setPayloadField(base, 'customerName', name)
     const record = customerRecord(name)
@@ -364,7 +393,7 @@ export function SalesRfqPage() {
       <div className="main" style={{ maxWidth: 1240, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="spread">
           <div>
-            <Link className="back" to="/resources/sales">Sales</Link>
+            <SalesBackLink />
             <div className="row">
               <h1>{number || 'New RFQ'}</h1>
               <span className="mut">{payload.customerName || 'No customer yet'}</span>
@@ -403,7 +432,9 @@ export function SalesRfqPage() {
         {conflict ? <p className="banner bad">Someone else changed this RFQ. <button type="button" className="btn" onClick={() => window.location.reload()}>Reload</button></p> : null}
         {error ? <p className="banner bad">{error}</p> : null}
         {notice ? <p className="banner">{notice}</p> : null}
-        {localNote ? <p className="banner">Brought back the draft saved in this browser. <button type="button" className="btn" onClick={() => { localStorage.removeItem(LOCAL_DRAFT); setPayload(emptyRfqPayload(access.actorName)); setLocalNote(false) }}>Start fresh</button></p> : null}
+        {restoreOffer ? (
+          <p className="banner">Unsaved changes from this browser: <button type="button" className="btn" onClick={keepBrowserDraft}>Keep them</button> <button type="button" className="btn" onClick={discardBrowserDraft}>Discard</button></p>
+        ) : null}
         {partsRequestWarning(payload) ? <p className="banner">Parts request also</p> : null}
         {shippingWarning(payload) ? <p className="banner">Shipping address is different</p> : null}
 
@@ -702,7 +733,13 @@ function ValveSection(props: {
         })}
         {props.shown < props.payload.valves.length ? <button type="button" className="btn" onClick={() => props.setShown(props.shown + 24)}>Load more</button> : null}
       </div>
-      <aside className="side"><BlankList items={blanks} /></aside>
+      <aside className="side">
+        {props.payload.valves.length === 0 ? (
+          <section className="card"><h2>No valves yet. Add a valve.</h2></section>
+        ) : (
+          <BlankList items={blanks} />
+        )}
+      </aside>
     </div>
   )
 }

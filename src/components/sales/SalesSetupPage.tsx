@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Field, SalesBackLink } from './rfqUi'
 import { useSalesAccess } from '../../lib/salesAccess'
 import { useEmployees } from '../../hooks/useEmployees'
 import { deleteValveAsset, emptyAsset, loadCustomerAssets, saveValveAsset, type ValveAsset } from '../../lib/rfqAssets'
@@ -10,7 +10,6 @@ import { readRfqWorkbook, parseAssetSheet } from '../../lib/rfqWorkbook'
 import { customerByName } from '../../lib/rfqCustomers'
 import { insertCustomer } from '../../lib/rfqCustomers'
 import { closeCustomerMatch, numberAsTyped, parseSetupNumber } from '../../lib/rfqSave'
-import { Field } from './rfqUi'
 import '../../styles/rfq.css'
 
 const TABS = ['Hours and rates', 'Customers', 'Customer valves', 'Dropdown lists', 'Numbers and email', 'Import workbook'] as const
@@ -37,7 +36,7 @@ export function SalesSetupPage() {
     <div className="rfq">
       <div className="main" style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div>
-          <Link className="back" to="/resources/sales">Sales</Link>
+          <SalesBackLink />
           <h1>RFQ setup</h1>
           <p className="mut">What every new RFQ starts from. Admins can change it. Managers and salesmen can look.</p>
         </div>

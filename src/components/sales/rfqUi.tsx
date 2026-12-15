@@ -1,5 +1,20 @@
 import { useId, useState, type ReactNode } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { withCurrentOption } from '../../lib/rfqForm'
+
+export function SalesBackLink({ onSave }: { onSave?: () => Promise<boolean | void> }) {
+  const navigate = useNavigate()
+  return (
+    <a className="back" href="/resources/sales" onClick={(event) => {
+      if (!onSave) return
+      event.preventDefault()
+      event.stopPropagation()
+      void Promise.resolve(onSave()).then((ok) => {
+        if (ok !== false) navigate('/resources/sales')
+      })
+    }}>← Sales</a>
+  )
+}
 
 export function Help({ text }: { text: string }) {
   const [open, setOpen] = useState(false)

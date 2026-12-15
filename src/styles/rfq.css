@@ -26,7 +26,7 @@
 .rfq button, .rfq input, .rfq select, .rfq textarea { font: inherit; color: inherit; }
 .rfq :focus-visible { outline: 3px solid #2f6fed; outline-offset: 2px; }
 .rfq a { color: var(--rfq-navy); }
-.rfq .back { font-size: 14px; color: var(--rfq-muted); text-decoration: none; }
+.rfq .back { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 700; color: var(--rfq-navy); text-decoration: none; }
 .rfq .mut { color: var(--rfq-muted); }
 .rfq .big { font-size: 18px; font-weight: 700; }
 .rfq .layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 24px; max-width: 1240px; margin: 0 auto; }
