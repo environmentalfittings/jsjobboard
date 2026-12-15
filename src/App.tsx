@@ -24,6 +24,10 @@ import { AdminInventoryPage } from './pages/AdminInventoryPage'
 import { AdminEmployeesPage } from './pages/AdminEmployeesPage'
 import { AdminEmployeesPrintPage } from './pages/AdminEmployeesPrintPage'
 import { ResourcesPage } from './pages/ResourcesPage'
+import { SalesHomePage } from './components/sales/SalesHomePage'
+import { SalesRfqPage } from './components/sales/RfqEditor'
+import { SalesCustomerPage } from './components/sales/SalesCustomerPage'
+import { SalesSetupPage } from './components/sales/SalesSetupPage'
 import { MyWorkPage } from './pages/MyWorkPage'
 import { ReceivedValvesPage } from './pages/ReceivedValvesPage'
 import { TravelerPage } from './pages/TravelerPage'
@@ -362,6 +366,14 @@ function AppRoutes() {
                 </ShopRoute>
               }
             />
+            <Route path="/resources/sales" element={<ShopRoute><SalesHomePage /></ShopRoute>} />
+            <Route path="/resources/sales/setup" element={<ShopRoute><SalesSetupPage /></ShopRoute>} />
+            <Route path="/resources/sales/customer/new" element={<ShopRoute><SalesCustomerPage /></ShopRoute>} />
+            <Route path="/resources/sales/customer/:id" element={<ShopRoute><SalesCustomerPage /></ShopRoute>} />
+            <Route path="/resources/sales/rfq/new" element={<ShopRoute><SalesRfqPage /></ShopRoute>} />
+            <Route path="/resources/sales/rfq/new/:section" element={<ShopRoute><SalesRfqPage /></ShopRoute>} />
+            <Route path="/resources/sales/rfq/:id" element={<ShopRoute><SalesRfqPage /></ShopRoute>} />
+            <Route path="/resources/sales/rfq/:id/:section" element={<ShopRoute><SalesRfqPage /></ShopRoute>} />
             <Route
               path="/technicians"
               element={

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { WeldQualificationsPanel } from '../components/WeldQualificationsPanel'
-import { SalesFormsPanel } from '../components/SalesFormsPanel'
 import { isQualityTeamFlagOwner } from '../lib/qualityTeam'
 import { EmployeeTrainingPanel } from '../components/EmployeeTrainingPanel'
 import { LookupAddSelect } from '../components/LookupAddSelect'
@@ -1116,12 +1115,16 @@ export function ResourcesPage() {
   }
 
   // ── Active module drill-down ────────────────────────────────────────────
-  type ActiveModule = 'weld' | 'sales' | SectionKey
+  type ActiveModule = 'weld' | SectionKey
+  const navigate = useNavigate()
   const [activeModule, setActiveModule] = useState<ActiveModule | null>(() => {
     const module = searchParams.get('module')
-    if (module === 'weld' || module === 'sales') return module
+    if (module === 'weld') return module
     return null
   })
+  useEffect(() => {
+    if (searchParams.get('module') === 'sales') navigate('/resources/sales', { replace: true })
+  }, [searchParams, navigate])
   const [weldTab, setWeldTab] = useState<'wps' | 'wpq' | 'continuity'>(() => {
     const tab = searchParams.get('weldTab')
     return tab === 'wpq' || tab === 'continuity' ? tab : 'wps'
@@ -1325,7 +1328,13 @@ export function ResourcesPage() {
                 type="button"
                 className="resources-module-card"
                 style={{ borderColor: m.border }}
-                onClick={() => setActiveModule(m.key)}
+                onClick={() => {
+                  if (m.key === 'sales') {
+                    navigate('/resources/sales')
+                    return
+                  }
+                  setActiveModule(m.key)
+                }}
               >
                 <div className="resources-module-card-body">
                   <div className="resources-module-card-top">
@@ -1549,15 +1558,6 @@ export function ResourcesPage() {
 
       {activeModule === 'employee_training' ? (
         <EmployeeTrainingPanel canWrite={canWrite} onCountsChange={() => void refreshTrainingCount()} />
-      ) : null}
-
-      {activeModule === 'sales' ? (
-        <SalesFormsPanel
-          canFill={role !== 'viewer'}
-          canEditAdmin={role === 'admin' || role === 'manager'}
-          actorName={username}
-          actorUserId={user?.id ?? null}
-        />
       ) : null}
 
       {/* ── Simple module drill-down (IOMs / Procedures / QA/QC) ─────────── */}

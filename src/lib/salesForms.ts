@@ -1,132 +1,40 @@
 import { supabase } from './supabase'
+import {
+  isFieldJobType,
+  RFQ_VALVE_TYPE_OPTIONS,
+  todayIsoDate,
+  type RfqPayload,
+} from './rfqShared'
+
+export type {
+  RfqActuatorLine,
+  RfqEstimate,
+  RfqHourFields,
+  RfqPartLine,
+  RfqPayload,
+  RfqQuoteValve,
+  RfqTrip,
+  RfqValveEstimate,
+  RfqValveLine,
+} from './rfqShared'
+export {
+  addDaysIso,
+  applyAutomaticValues,
+  emptyActuatorLine,
+  emptyPartLine,
+  emptyQuoteValve,
+  emptyRfqPayload,
+  emptyValveLine,
+  isFieldJobType,
+  newLineId,
+  RFQ_CLASSES,
+  RFQ_SIZES,
+  RFQ_VALVE_TYPE_OPTIONS,
+  todayIsoDate,
+} from './rfqShared'
 
 export type SalesFormKind = 'rfq' | 'new_customer'
-export type SalesFormStatus = 'draft' | 'submitted'
-
-export type RfqValveLine = {
-  plantId: string
-  size: string
-  valveClass: string
-  type: string
-  oem: string
-  model: string
-  serial: string
-  application: string
-  system: string
-  unit: string
-  partsBy: string
-  workScope: string
-  bonnetType: string
-  bodyMaterial: string
-  setPressure: string
-  capacity: string
-  asmeStamp: string
-  springNumber: string
-  springRange: string
-  actOem: string
-  actModel: string
-  actSize: string
-  actSerial: string
-}
-
-export type RfqQuoteValve = {
-  plantId: string
-  qty: string
-  tagPic: string
-  oem: string
-  preferredBrand: string
-  size: string
-  valveClass: string
-  type: string
-  endType: string
-  schedule: string
-  manualAuto: string
-  details: string
-  serviceType: string
-}
-
-export type RfqActuatorLine = {
-  plantId: string
-  qty: string
-  tagPic: string
-  oem: string
-  preferredBrand: string
-  sizeModel: string
-  type: string
-  acDc: string
-  systemTemp: string
-  systemPres: string
-  feedback: string
-  failMode: string
-  seconds: string
-  stem: string
-}
-
-export type RfqPartLine = {
-  plantId: string
-  qty: string
-  tagPic: string
-  oem: string
-  preferredBrand: string
-  description: string
-  size: string
-  oemPartNumber: string
-  details: string
-  customerPartNumber: string
-  rma: string
-}
-
-export type RfqPayload = {
-  firstDay: string
-  firstTime: string
-  lastDay: string
-  lastTime: string
-  requiredQuoteDate: string
-  outageStart: string
-  outageStop: string
-  oldParts: string
-  rep: string
-  competitivePricing: string
-  billing: string
-  customerName: string
-  accountManager: string
-  siteName: string
-  street: string
-  city: string
-  state: string
-  zip: string
-  contactName: string
-  jobTitle: string
-  email: string
-  phone: string
-  partsDelivery: string
-  safetyHours: string
-  screening: string
-  preVisit: string
-  specialEquipment: string
-  jobType: string
-  crane: string
-  scaffold: string
-  rigPoints: string
-  machining: string
-  calibrations: string
-  valves: RfqValveLine[]
-  partsRequestedDelivery: string
-  partsRep: string
-  partsCompetitive: string
-  needQuoteBy: string
-  quoteValves: RfqQuoteValve[]
-  actuators: RfqActuatorLine[]
-  quoteTrim: string
-  quoteTrimKit: string
-  parts: RfqPartLine[]
-  knownIssues: string
-  comments: string
-  quoteNotes: string
-  partsComments: string
-  submittedBy: string
-  dateSubmitted: string
-}
+export type SalesFormStatus = 'draft' | 'submitted' | 'done'
 
 export type NewCustomerPayload = {
   jobName: string
@@ -157,6 +65,13 @@ export type NewCustomerPayload = {
   shipZip: string
   adminCheck: string
   adminNotes: string
+  contactTitle: string
+  previousNames: string
+  billingSuite: string
+  shipSuite: string
+  taxNumber: string
+  jsRep: string
+  customerRecordId?: number | null
 }
 
 export type SalesFormRow = {
@@ -165,10 +80,21 @@ export type SalesFormRow = {
   title: string
   status: SalesFormStatus
   payload: RfqPayload | NewCustomerPayload
+  created_by_user_id?: string | null
   created_by_name: string
+  updated_by_user_id?: string | null
   updated_by_name: string
   created_at: string
   updated_at: string
+  rfq_number?: string | null
+  submitted_at?: string | null
+  submitted_by_user_id?: string | null
+  submitted_by_name?: string | null
+  client_id?: string | null
+  source?: 'job_board' | 'field' | null
+  captured_at?: string | null
+  received_at?: string | null
+  files_expected?: number | null
 }
 
 export const JS_REPS = [
@@ -186,23 +112,27 @@ export const RFQ_SUBMITTERS = [
 
 export const RFQ_PRICING = ['Fixed', 'T&M']
 export const RFQ_JOB_TYPES = [
-  'Field Repair', 'Shop Repair', 'Field + Shop', 'Inspect at WF', 'Inspect at FF',
-  'Inspect at LL', 'Parts (buy)', 'Parts (make)',
+  'Field Repair', 'Shop Repair', 'Field + Shop', 'Inspect at JS', 'Parts (buy)', 'Parts (make)',
 ]
+export const RFQ_JOB_NOTES: Record<string, string> = {
+  'Field Repair': 'Work at the customer site',
+  'Shop Repair': 'All work in our shop',
+  'Field + Shop': 'Some of each',
+  'Inspect at JS': 'Evaluate now, quote later',
+  'Parts (buy)': 'Buy and resell',
+  'Parts (make)': 'We machine them',
+}
 export const RFQ_PARTS_BY = ['JS', 'Cust', 'Notes', 'N/A']
-export const RFQ_OLD_PARTS = ['JS', 'Customer', 'Notes', 'N/A']
+export const RFQ_SITE_ROLE = ['JS', 'Customer', 'Notes', 'N/A']
+export const RFQ_OLD_PARTS = ['Scrap', 'To Cust', 'To JS', 'TBD', 'N/A', 'See Notes']
+export const RFQ_BILLING = ['Fixed', 'T&M']
 export const RFQ_YES_NO = ['YES', 'NO', 'Allied']
 export const RFQ_SCREENING = ['NONE', 'Drug', 'Background', 'Drug+Background', 'See Notes']
-export const RFQ_PREVISIT = ['NONE', 'Walkdown', 'Online Training', 'See Notes']
+export const RFQ_PREVISIT = ['NONE', 'Walkdown', 'Online Training', 'See Notes', 'N/A']
 export const RFQ_SPECIAL_EQUIPMENT = [
   'None', 'Air Comp', 'Forklift', 'Generator', 'Lull', 'Profiler', 'Scissor Lift',
-  'Test Stand', 'Toches (hotwork)', 'Torches (cutting)', 'Welder',
+  'Test Stand', 'Toches (hotwork)', 'Torches (cutting)', 'Welder', 'N/A',
 ]
-export const RFQ_SIZES = [
-  '0.25', '0.375', '0.5', '0.75', '1', '1.5', '2', '2.5', '3', '4', '5', '6', '8', '10',
-  '12', '14', '16', '18', '20', '22', '24', '30', '32', '36', '42', '48', '54', '60',
-]
-export const RFQ_CLASSES = ['150', '300', '600', '900', '1500', '2500', '4500']
 export const RFQ_SYSTEMS = [
   'BFP', 'Boiler Drains & Vents', 'Cooling Tower', 'CRH Steam', 'CT', 'Fuel Gas', 'HP FW',
   'HP Steam', 'HRH Steam', 'IP FW', 'IP Steam', 'LP FW', 'LP Steam', 'Process Steam',
@@ -210,11 +140,7 @@ export const RFQ_SYSTEMS = [
 ]
 export const RFQ_CALIBRATION = ['JS Calibrate', 'JS Tune w/ I&C', 'Customer', 'N/A']
 export const RFQ_MACHINING = ['Site Shop Available', 'JS shop', 'JS mobile', 'N/A']
-export const RFQ_PARTS_TYPES = [
-  'ARC', 'Ball', 'Butterfly', 'Check Lift/Swing', 'Check Tilt', 'Control', 'Desuperheater',
-  'Gate', 'Globe', 'SRV', 'Stop Check', 'Hyd Cyl', 'Misc', 'Labor', 'Act Diaph', 'Act Hydr',
-  'Act Manual', 'Act Piston',
-]
+export const RFQ_PARTS_TYPES = RFQ_VALVE_TYPE_OPTIONS
 export const RFQ_WORK_SCOPES = [
   'VALVE open, inspect, assem',
   'VALVE+ACT open, inspect, assem',
@@ -247,7 +173,7 @@ export const RFQ_ACTUATOR_TYPES = [
 export const RFQ_FAIL_MODES = ['Spring Close', 'Spring Open', 'Fail in Place']
 export const RFQ_TRIM_QUOTE = ['Together as a Set', 'as Individual Parts', 'N/A']
 export const RFQ_TRIM_KIT = ['Yes', 'No', 'N/A']
-export const RFQ_DELIVERY = ['To Cust', 'To WF', 'To FF', 'To LL', 'See Notes']
+export const RFQ_DELIVERY = ['To Cust', 'To JS', 'See Notes', 'N/A']
 export const RFQ_SCHEDULES = ['5', '10', '20', '40', '80', '120', '160', 'STD', 'XS', 'XXS']
 export const US_STATES = [
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS',
@@ -260,96 +186,11 @@ export const PAYMENT_METHODS = ['Check', 'Credit Card', 'ACH', 'Wire']
 export const PAYMENT_TERMS = ['Due on receipt', 'Net 15', 'Net 30', 'Net 45', 'Net 60', 'COD']
 export const RFQ_BONNET = ['Bolted Bonnet', 'Pressure Seal', 'Packing Only']
 export const RFQ_ASME = ['U', 'UV', 'Non-Code', 'N/A']
-export const RFQ_VALVE_TYPES = [
-  'Nothing', 'Actuator Only', 'Actuator PM', 'Repack Only', 'Remove & Replace Valve',
-  'Nozzle Inspect/Replace', 'Profiler', 'BALL', 'Butterfly', 'Check Lift/Swing',
-  'Check Tilting Disc', 'Control', 'Control DS', 'Gate', 'Globe', 'Stop Check',
-  'Limitorque L120-10', 'Limitorque L120-20', 'Limitorque L120-40', 'Limitorque L120-85',
-  'Limitorque SMB-000', 'Limitorque SMB-00', 'Limitorque SMB-0', 'Limitorque SMB-1',
-  'Limitorque SMB-2', 'Limitorque SMB-3', 'Limitorque SMB-4', 'Limitorque SMB-5',
-  'Limitorque SMC-031', 'Limitorque SMC-041', 'HRSG HP Drum (Up to 3")',
-  'HRSG IP Drum (Up to 3")', 'HRSG LP Drum (3"-4")', 'HRSG HP Superheat (Up to 3")',
-  'HRSG IP Superheat (Up to 3")', 'HRSG LP Superheat (Up to 3")',
-  'Conventional Drum (Up to 3")', 'Conventional Superheat (Up to 3")',
-  'Cold/Hot Reheat (6"-8")', 'Aux Steam (6"-8")', 'DA Tank (6"-8")', 'AVK (1 Valve)',
-  'HRSG AVK Test (10-11 Valves)', 'SRV Remove and Install',
-]
+export const RFQ_VALVE_TYPES = RFQ_VALVE_TYPE_OPTIONS
 export const TAX_STATUSES = ['Taxable', 'Tax Exempt', 'Resale']
-
-export function todayIsoDate(): string {
-  const now = new Date()
-  const month = String(now.getMonth() + 1).padStart(2, '0')
-  const day = String(now.getDate()).padStart(2, '0')
-  return `${now.getFullYear()}-${month}-${day}`
-}
-
-export function addDaysIso(isoDate: string, days: number): string {
-  if (!isoDate) return ''
-  const date = new Date(`${isoDate}T00:00:00`)
-  if (Number.isNaN(date.getTime())) return ''
-  date.setDate(date.getDate() + days)
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${date.getFullYear()}-${month}-${day}`
-}
-
-export function isFieldJobType(jobType: string): boolean {
-  return jobType === 'Field Repair' || jobType === 'Field + Shop'
-}
 
 export function lastDayLabel(jobType: string): string {
   return isFieldJobType(jobType) || !jobType ? 'Last possible day of work?' : 'Requested Delivery?'
-}
-
-export function emptyValveLine(): RfqValveLine {
-  return {
-    plantId: '', size: '', valveClass: '', type: '', oem: '', model: '', serial: '',
-    application: '', system: '', unit: '', partsBy: '', workScope: '', bonnetType: '',
-    bodyMaterial: '', setPressure: '', capacity: '', asmeStamp: '', springNumber: '',
-    springRange: '', actOem: '', actModel: '', actSize: '', actSerial: '',
-  }
-}
-
-export function emptyQuoteValve(): RfqQuoteValve {
-  return {
-    plantId: '', qty: '', tagPic: '', oem: '', preferredBrand: '', size: '', valveClass: '',
-    type: '', endType: '', schedule: '', manualAuto: '', details: '', serviceType: '',
-  }
-}
-
-export function emptyActuatorLine(): RfqActuatorLine {
-  return {
-    plantId: '', qty: '', tagPic: '', oem: '', preferredBrand: '', sizeModel: '', type: '',
-    acDc: '', systemTemp: '', systemPres: '', feedback: '', failMode: '', seconds: '', stem: '',
-  }
-}
-
-export function emptyPartLine(): RfqPartLine {
-  return {
-    plantId: '', qty: '', tagPic: '', oem: '', preferredBrand: '', description: '', size: '',
-    oemPartNumber: '', details: '', customerPartNumber: '', rma: '',
-  }
-}
-
-export function emptyRfqPayload(submittedBy = ''): RfqPayload {
-  const dateSubmitted = todayIsoDate()
-  return {
-    firstDay: '', firstTime: '', lastDay: '', lastTime: '',
-    requiredQuoteDate: addDaysIso(dateSubmitted, 7),
-    outageStart: '', outageStop: '', oldParts: '', rep: '', competitivePricing: '',
-    billing: '', customerName: '', accountManager: '', siteName: '', street: '', city: '',
-    state: '', zip: '', contactName: '', jobTitle: '', email: '', phone: '', partsDelivery: '',
-    safetyHours: '', screening: '', preVisit: '', specialEquipment: '', jobType: '',
-    crane: '', scaffold: '', rigPoints: '', machining: '', calibrations: '',
-    valves: [emptyValveLine()],
-    partsRequestedDelivery: '', partsRep: '', partsCompetitive: '', needQuoteBy: '',
-    quoteValves: [],
-    actuators: [],
-    quoteTrim: '', quoteTrimKit: '',
-    parts: [],
-    knownIssues: '', comments: '', quoteNotes: '', partsComments: '',
-    submittedBy, dateSubmitted,
-  }
 }
 
 export function emptyNewCustomerPayload(): NewCustomerPayload {
@@ -360,6 +201,8 @@ export function emptyNewCustomerPayload(): NewCustomerPayload {
     paymentTerms: '', taxStatus: '', taxCertificateName: '', taxCertificatePath: '',
     shipSameAsBilling: false, shipCompany: '', shipAddress: '', shipCity: '', shipState: '',
     shipZip: '', adminCheck: '', adminNotes: '',
+    contactTitle: '', previousNames: '', billingSuite: '', shipSuite: '', taxNumber: '', jsRep: '',
+    customerRecordId: null,
   }
 }
 
@@ -374,17 +217,78 @@ export function newCustomerTitle(payload: NewCustomerPayload): string {
 }
 
 export function salesFormMissingTable(message: string): boolean {
-  return /sales_forms/i.test(message) && /does not exist|schema cache|could not find/i.test(message)
+  return /sales_forms|client_id|files_expected/i.test(message) && /does not exist|schema cache|could not find/i.test(message)
 }
 
+export function fieldArrivalNote(row: Pick<SalesFormRow, 'source' | 'submitted_at' | 'received_at'>, format: (iso: string) => string): string | null {
+  if (row.source !== 'field' || !row.submitted_at || !row.received_at) return null
+  const gap = new Date(row.received_at).getTime() - new Date(row.submitted_at).getTime()
+  if (!Number.isFinite(gap) || gap <= 60 * 60 * 1000) return null
+  return `Submitted ${format(row.submitted_at)}. Arrived ${format(row.received_at)}.`
+}
+
+export const SALES_FORM_COLUMNS =
+  'id,form_kind,title,status,payload,created_by_user_id,created_by_name,updated_by_user_id,updated_by_name,created_at,updated_at,rfq_number,submitted_at,submitted_by_user_id,submitted_by_name,client_id,source,captured_at,received_at,files_expected'
+
+export type SalesListView = 'submitted' | 'drafts' | 'mine' | 'customers'
+export type SalesDateRange = '30' | 'year' | 'all'
+
 export async function loadSalesForms(): Promise<{ rows: SalesFormRow[]; error: string | null }> {
+  return loadSalesFormPage({ view: 'submitted', search: '', submitter: '', dateRange: 'all', userId: null, offset: 0, limit: 40 })
+    .then((result) => ({ rows: result.rows, error: result.error }))
+}
+
+export async function loadSalesFormPage(input: {
+  view: SalesListView
+  search: string
+  submitter: string
+  dateRange: SalesDateRange
+  userId: string | null
+  offset: number
+  limit: number
+}): Promise<{ rows: SalesFormRow[]; count: number | null; error: string | null }> {
+  let query = supabase.from('sales_forms').select(SALES_FORM_COLUMNS, { count: 'exact' })
+  if (input.view === 'customers') query = query.eq('form_kind', 'new_customer')
+  else query = query.eq('form_kind', 'rfq')
+  if (input.view === 'drafts') query = query.eq('status', 'draft')
+  if (input.view === 'submitted') query = query.in('status', ['submitted', 'sent'])
+  if (input.view === 'mine' && input.userId) {
+    query = query.or(`submitted_by_user_id.eq.${input.userId},created_by_user_id.eq.${input.userId}`)
+  }
+  if (input.submitter) query = query.eq('submitted_by_name', input.submitter)
+  const stamp = input.view === 'drafts' || input.view === 'customers' ? 'updated_at' : 'submitted_at'
+  if (input.dateRange === '30') {
+    const since = new Date()
+    since.setDate(since.getDate() - 30)
+    query = query.gte(stamp, since.toISOString())
+  } else if (input.dateRange === 'year') {
+    query = query.gte(stamp, `${new Date().getFullYear()}-01-01`)
+  }
+  const term = input.search.trim().replace(/[%_,]/g, ' ')
+  if (term) query = query.ilike('search_text', `%${term}%`)
+  const { data, error, count } = await query
+    .order(input.view === 'submitted' ? 'submitted_at' : 'updated_at', { ascending: false })
+    .range(input.offset, input.offset + input.limit - 1)
+  if (error) return { rows: [], count: null, error: error.message }
+  return { rows: (data ?? []) as SalesFormRow[], count, error: null }
+}
+
+export async function loadSalesForm(id: number): Promise<{ row: SalesFormRow | null; error: string | null }> {
+  const { data, error } = await supabase.from('sales_forms').select(SALES_FORM_COLUMNS).eq('id', id).maybeSingle()
+  if (error) return { row: null, error: error.message }
+  return { row: (data as SalesFormRow | null) ?? null, error: null }
+}
+
+export async function loadSubmitterNames(): Promise<string[]> {
   const { data, error } = await supabase
     .from('sales_forms')
-    .select('id,form_kind,title,status,payload,created_by_name,updated_by_name,created_at,updated_at')
-    .order('updated_at', { ascending: false })
-    .limit(200)
-  if (error) return { rows: [], error: error.message }
-  return { rows: (data ?? []) as SalesFormRow[], error: null }
+    .select('submitted_by_name')
+    .eq('form_kind', 'rfq')
+    .not('submitted_by_name', 'is', null)
+    .order('submitted_by_name')
+    .limit(1000)
+  if (error) return []
+  return [...new Set(((data ?? []) as { submitted_by_name: string | null }[]).map((row) => (row.submitted_by_name ?? '').trim()).filter(Boolean))]
 }
 
 export async function loadSalesCustomerNames(): Promise<string[]> {
@@ -403,7 +307,8 @@ export async function saveSalesForm(input: {
   payload: RfqPayload | NewCustomerPayload
   actorName: string
   actorUserId: string | null
-}): Promise<{ row: SalesFormRow | null; error: string | null }> {
+  expectedUpdatedAt?: string | null
+}): Promise<{ row: SalesFormRow | null; error: string | null; conflict: boolean }> {
   const body = {
     form_kind: input.kind,
     title: input.title,
@@ -413,14 +318,12 @@ export async function saveSalesForm(input: {
     updated_by_user_id: input.actorUserId,
   }
   if (input.id) {
-    const { data, error } = await supabase
-      .from('sales_forms')
-      .update(body)
-      .eq('id', input.id)
-      .select('id,form_kind,title,status,payload,created_by_name,updated_by_name,created_at,updated_at')
-      .single()
-    if (error) return { row: null, error: error.message }
-    return { row: data as SalesFormRow, error: null }
+    let query = supabase.from('sales_forms').update(body).eq('id', input.id)
+    if (input.expectedUpdatedAt) query = query.eq('updated_at', input.expectedUpdatedAt)
+    const { data, error } = await query.select(SALES_FORM_COLUMNS).maybeSingle()
+    if (error) return { row: null, error: error.message, conflict: false }
+    if (!data) return { row: null, error: null, conflict: true }
+    return { row: data as SalesFormRow, error: null, conflict: false }
   }
   const { data, error } = await supabase
     .from('sales_forms')
@@ -429,10 +332,10 @@ export async function saveSalesForm(input: {
       created_by_name: input.actorName,
       created_by_user_id: input.actorUserId,
     })
-    .select('id,form_kind,title,status,payload,created_by_name,updated_by_name,created_at,updated_at')
+    .select(SALES_FORM_COLUMNS)
     .single()
-  if (error) return { row: null, error: error.message }
-  return { row: data as SalesFormRow, error: null }
+  if (error) return { row: null, error: error.message, conflict: false }
+  return { row: data as SalesFormRow, error: null, conflict: false }
 }
 
 export async function uploadSalesTaxCertificate(file: File): Promise<{ path: string; error: string | null }> {
@@ -462,15 +365,15 @@ function fieldRow(label: string, value: string): string {
   return `<tr><th>${escapeHtml(label)}</th><td>${escapeHtml(value || '—')}</td></tr>`
 }
 
-function filledValve(line: RfqValveLine): boolean {
-  return Object.values(line).some((value) => value.trim())
+function lineHasText(line: object): boolean {
+  return Object.values(line).some((value) => typeof value === 'string' && value.trim())
 }
 
-export function buildRfqPrintHtml(payload: RfqPayload): string {
-  const valves = payload.valves.filter(filledValve)
-  const quoteValves = payload.quoteValves.filter((line) => Object.values(line).some((value) => value.trim()))
-  const actuators = payload.actuators.filter((line) => Object.values(line).some((value) => value.trim()))
-  const parts = payload.parts.filter((line) => Object.values(line).some((value) => value.trim()))
+export function buildRfqPrintHtml(payload: RfqPayload, rfqNumber = ''): string {
+  const valves = payload.valves.filter(lineHasText)
+  const quoteValves = payload.quoteValves.filter(lineHasText)
+  const actuators = payload.actuators.filter(lineHasText)
+  const parts = payload.parts.filter(lineHasText)
   const valveRows = valves.map((line) => `<tr>
     ${cell(line.plantId)}${cell(line.size)}${cell(line.valveClass)}${cell(line.type)}${cell(line.oem)}
     ${cell(line.model)}${cell(line.serial)}${cell(line.application)}${cell(line.system)}${cell(line.unit)}
@@ -491,7 +394,7 @@ export function buildRfqPrintHtml(payload: RfqPayload): string {
     .meta{color:#475569}
   </style></head><body>
   <h1>Request for Service Quote (Service RFQ)</h1>
-  <p class="meta">F-0001 · Version 8.1 · Page 1 of 2</p>
+  <p class="meta">${escapeHtml(rfqNumber || 'Draft')} · F-0001 · Version 8.1 · Page 1 of 2</p>
   <table>
     ${fieldRow('First possible day of work?', `${payload.firstDay} ${payload.firstTime}`.trim())}
     ${fieldRow(lastDayLabel(payload.jobType), `${payload.lastDay} ${payload.lastTime}`.trim())}
@@ -575,6 +478,7 @@ export function buildNewCustomerPrintHtml(payload: NewCustomerPayload): string {
     ? {
         company: payload.billingCompany,
         address: payload.billingAddress,
+        suite: payload.billingSuite,
         city: payload.billingCity,
         state: payload.billingState,
         zip: payload.billingZip,
@@ -582,10 +486,15 @@ export function buildNewCustomerPrintHtml(payload: NewCustomerPayload): string {
     : {
         company: payload.shipCompany,
         address: payload.shipAddress,
+        suite: payload.shipSuite,
         city: payload.shipCity,
         state: payload.shipState,
         zip: payload.shipZip,
       }
+  const legacy = [
+    payload.jobName ? fieldRow('Job Name', payload.jobName) : '',
+    payload.jobLocation ? fieldRow('Job Location', payload.jobLocation) : '',
+  ].join('')
   return `<!doctype html><html><head><meta charset="utf-8"><title>New Customer Form</title>
   <style>
     body{font:13px/1.4 system-ui,sans-serif;color:#0f172a;margin:24px}
@@ -595,51 +504,56 @@ export function buildNewCustomerPrintHtml(payload: NewCustomerPayload): string {
     th{background:#f8fafc;width:240px}
   </style></head><body>
   <h1>New Customer Form</h1>
-  <h2>Job Information / Contact Information</h2>
+  <h2>Company and contact</h2>
   <table>
-    ${fieldRow('Job Name', payload.jobName)}
-    ${fieldRow('Job Location', payload.jobLocation)}
-    ${fieldRow('Contact Name', payload.contactName)}
+    ${fieldRow('Company', payload.billingCompany)}
+    ${fieldRow('Contact name', payload.contactName)}
+    ${fieldRow('Contact title', payload.contactTitle)}
     ${fieldRow('Phone', payload.phone)}
     ${fieldRow('Email', payload.email)}
+    ${fieldRow('Previous names', payload.previousNames)}
     ${fieldRow('Date', payload.date)}
+    ${legacy}
   </table>
-  <h2>Billing Information</h2>
+  <h2>Billing</h2>
   <table>
-    ${fieldRow('Company Name', payload.billingCompany)}
-    ${fieldRow('Address', payload.billingAddress)}
+    ${fieldRow('Street', payload.billingAddress)}
+    ${fieldRow('Suite', payload.billingSuite)}
     ${fieldRow('City', payload.billingCity)}
     ${fieldRow('State', payload.billingState)}
-    ${fieldRow('Zip Code', payload.billingZip)}
+    ${fieldRow('Zip', payload.billingZip)}
   </table>
-  <h2>Accounts Payable Contact Information</h2>
+  <h2>Accounts payable</h2>
   <table>
-    ${fieldRow('Contact Name', payload.apContactName)}
-    ${fieldRow('Phone Number', payload.apPhone)}
-    ${fieldRow('Email Address', payload.apEmail)}
+    ${fieldRow('Contact name', payload.apContactName)}
+    ${fieldRow('Phone', payload.apPhone)}
+    ${fieldRow('Email', payload.apEmail)}
   </table>
   <table>
-    <tr><th>Preferred Billing Method</th><th>Preferred Payment Method</th><th>Payment Terms</th></tr>
+    <tr><th>Billing method</th><th>Payment method</th><th>Terms</th></tr>
     <tr><td>${escapeHtml(payload.billingMethod || '—')}</td><td>${escapeHtml(payload.paymentMethod || '—')}</td><td>${escapeHtml(payload.paymentTerms || '—')}</td></tr>
   </table>
-  <h2>Tax Information</h2>
-  <p>If Exempt or Resale, MUST attach certification.</p>
+  <h2>Tax</h2>
+  <p>Exempt or Resale needs a certificate.</p>
   <table>
     ${fieldRow('Tax status', payload.taxStatus)}
-    ${fieldRow('Certification', payload.taxCertificateName)}
+    ${fieldRow('Tax number', payload.taxNumber)}
+    ${fieldRow('Certificate', payload.taxCertificateName)}
   </table>
-  <h2>Ship to Address Information</h2>
+  <h2>Ship to</h2>
   <table>
     ${fieldRow('Same as billing', payload.shipSameAsBilling ? 'Yes' : 'No')}
-    ${fieldRow('Company Name', ship.company)}
-    ${fieldRow('Address', ship.address)}
+    ${fieldRow('Company', ship.company)}
+    ${fieldRow('Street', ship.address)}
+    ${fieldRow('Suite', ship.suite)}
     ${fieldRow('City', ship.city)}
     ${fieldRow('State', ship.state)}
-    ${fieldRow('Zip Code', ship.zip)}
+    ${fieldRow('Zip', ship.zip)}
   </table>
-  <h2>JS Administrative use only</h2>
+  <h2>JS use</h2>
   <table>
-    ${fieldRow('Check one', payload.adminCheck)}
+    ${fieldRow('JS rep', payload.jsRep)}
+    ${payload.adminCheck ? fieldRow('Check one', payload.adminCheck) : ''}
     ${fieldRow('Notes', payload.adminNotes)}
   </table>
   </body></html>`

@@ -27,3 +27,5 @@ dist-ssr
 *.sw?
 .vercel
 .env*.local
+*.xlsm
+supabase/.temp/
