@@ -2,6 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useEmployees } from '../../hooks/useEmployees'
 import { useSalesAccess } from '../../lib/salesAccess'
+import { loadRfqReport, reportMissingView, rowsForTile, type DashboardTile, type RfqReportRow } from '../../lib/rfqReports'
+import { SalesDashboard } from './SalesDashboard'
+import { SalesReports } from './SalesReports'
 import { customerByName, loadSalesCustomers, type SalesCustomer } from '../../lib/rfqCustomers'
 import { formatWhen, normalizeRfqPayload, retargetCopiedPayload, setPayloadField, submitterLabel } from '../../lib/rfqForm'
 import { loadFileCounts } from '../../lib/rfqFiles'
@@ -42,6 +45,10 @@ export function SalesHomePage() {
   const [customers, setCustomers] = useState<SalesCustomer[]>([])
   const [customersReady, setCustomersReady] = useState(false)
   const [matchingId, setMatchingId] = useState<number | null>(null)
+  const [tab, setTab] = useState<'dashboard' | 'rfqs' | 'reports'>('dashboard')
+  const [tile, setTile] = useState<DashboardTile | null>(null)
+  const [reportRows, setReportRows] = useState<RfqReportRow[]>([])
+  const [reportNote, setReportNote] = useState<string | null>(null)
   const [offset, setOffset] = useState(0)
   const sentinel = useRef<HTMLDivElement | null>(null)
   const { employees } = useEmployees()
@@ -101,6 +108,23 @@ export function SalesHomePage() {
   }
 
   useEffect(() => {
+    let cancel = false
+    void loadRfqReport({ seeAll: access.isAdmin || access.isManager, userId: access.userId }).then((result) => {
+      if (cancel) return
+      if (result.error) {
+        setReportRows([])
+        setReportNote(reportMissingView(result.error)
+          ? 'Run the Sales dashboard SQL in Supabase, then reload this page.'
+          : result.error)
+        return
+      }
+      setReportRows(result.rows)
+      setReportNote(null)
+    })
+    return () => { cancel = true }
+  }, [access.isAdmin, access.isManager, access.userId])
+
+  useEffect(() => {
     const node = sentinel.current
     if (!node) return
     const observer = new IntersectionObserver((entries) => {
@@ -141,6 +165,16 @@ export function SalesHomePage() {
               <Link className="btn p" to="/resources/sales/rfq/new/job">Start an RFQ</Link>
             </div>
           </div>
+          <nav className="tabs">
+            <button type="button" className={tab === 'dashboard' ? 'on' : ''} onClick={() => { setTab('dashboard'); setTile(null) }}>Dashboard</button>
+            <button type="button" className={tab === 'rfqs' ? 'on' : ''} onClick={() => setTab('rfqs')}>RFQs</button>
+            <button type="button" className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>Reports</button>
+          </nav>
+          {reportNote ? <p className="banner">{reportNote}</p> : null}
+          {tab === 'dashboard' ? <SalesDashboard rows={reportRows} onOpen={(next) => { setTile(next); setTab('rfqs') }} /> : null}
+          {tab === 'reports' ? <SalesReports rows={reportRows} /> : null}
+          {tab === 'rfqs' ? (
+          <>
           <div className="filters" role="tablist">
             {([
               ['submitted', 'Submitted'],
@@ -178,8 +212,23 @@ export function SalesHomePage() {
             ) : null}
           </div>
           {error ? <p className="banner bad">{error}</p> : null}
+          {tile ? (
+            <div className="row">
+              <p className="mut">{rowsForTile(reportRows, tile).length} RFQs</p>
+              <button type="button" className="btn" onClick={() => setTile(null)}>Show the full list</button>
+            </div>
+          ) : null}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {rows.map((row) => {
+            {tile ? rowsForTile(reportRows, tile).map((row) => (
+              <Link key={row.id} className="pick" to={`/resources/sales/rfq/${row.id}/job`}>
+                <strong className="big">{row.rfq_number || 'Draft'}</strong>
+                <span>{row.customer || 'Untitled'}</span>
+                <span className="mut">{row.job_type || 'No job type'} · {row.valve_count} valves</span>
+                <span className="mut">{row.submitted_by_name || row.created_by_name || '—'}</span>
+                <span className="chip">{row.status === 'done' ? 'Done' : row.status === 'submitted' ? 'Submitted' : 'Draft'}</span>
+              </Link>
+            )) : null}
+            {!tile && rows.map((row) => {
               const payload = row.payload as RfqPayload
               const customer = row.form_kind === 'rfq' ? payload.customerName || row.title : (payload as { billingCompany?: string }).billingCompany || row.title
               const unknownCustomer = customersReady && row.form_kind === 'rfq' && Boolean(payload.customerName?.trim()) && !customerByName(customers, payload.customerName)
@@ -199,7 +248,7 @@ export function SalesHomePage() {
                   <span className="mut">{formatWhen(row.submitted_at || row.updated_at)}</span>
                   {row.form_kind === 'rfq' ? <span className="mut">Due {payload.requiredQuoteDate || '—'}</span> : null}
                   <span className={row.status === 'submitted' || row.status === 'done' ? 'chip ok' : 'chip'}>{row.status === 'done' ? 'Done' : row.status === 'submitted' ? 'Submitted' : 'Draft'}</span>
-                  {row.form_kind === 'rfq' ? <span className="chip">Not emailed</span> : null}
+                  {row.form_kind === 'rfq' && !reportRows.find((item) => item.id === row.id && item.emailed_at) ? <span className="chip">Not emailed</span> : null}
                   {row.source === 'field' ? <span className="chip">From the field</span> : null}
                   {arrival ? <span className="mut">{arrival}</span> : null}
                   {row.source === 'field' && expectedFiles > receivedFiles ? <span className="chip w">{receivedFiles} of {expectedFiles} files received</span> : null}
@@ -229,10 +278,12 @@ export function SalesHomePage() {
                 </Link>
               )
             })}
-            {!loading && rows.length === 0 ? <p className="mut">Nothing matches.</p> : null}
+            {!tile && !loading && rows.length === 0 ? <p className="mut">Nothing matches.</p> : null}
             <div ref={sentinel} />
-            {loading ? <p className="mut">Loading…</p> : null}
+            {!tile && loading ? <p className="mut">Loading…</p> : null}
           </div>
+          </>
+          ) : null}
         </div>
       </div>
     </div>

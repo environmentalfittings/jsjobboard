@@ -63,8 +63,14 @@
 .rfq .chip.ok { background: #dff3e8; color: #0d5b3b; }
 .rfq .chip.w { background: #ffedc2; color: #714400; }
 .rfq .tabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--rfq-line); }
-.rfq .tabs a { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 16px; text-decoration: none; font-weight: 600; color: var(--rfq-muted); border-bottom: 3px solid transparent; white-space: nowrap; }
-.rfq .tabs a.on { color: var(--rfq-navy); border-bottom-color: var(--rfq-blue); }
+.rfq .tabs a, .rfq .tabs button { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 16px; text-decoration: none; font-weight: 600; color: var(--rfq-muted); border: 0; border-bottom: 3px solid transparent; white-space: nowrap; background: transparent; cursor: pointer; font-size: 15px; }
+.rfq .tabs a.on, .rfq .tabs button.on { color: var(--rfq-navy); border-bottom-color: var(--rfq-blue); }
+.rfq button.tile { text-align: left; font: inherit; color: inherit; }
+.rfq .bars { display: flex; flex-direction: column; gap: 8px; }
+.rfq .barline { display: grid; grid-template-columns: 110px 1fr 36px; gap: 8px; align-items: center; }
+.rfq .bar { display: flex; height: 14px; background: #e8eaee; border-radius: 99px; overflow: hidden; }
+.rfq .bar > span { display: block; height: 100%; background: #2563eb; }
+.rfq .bar > span.alt { background: #0f172a; }
 .rfq .pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 16px 20px; background: #fff; border: 1px solid var(--rfq-line); border-radius: 12px; text-decoration: none; color: inherit; }
 .rfq .pick:hover { border-color: #8d94a1; }
 .rfq .o { background: #fff; border: 1px solid var(--rfq-line); border-radius: 12px; }
