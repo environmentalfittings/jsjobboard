@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agingBucket, fileSyncStatus, filesMissing, type RfqReportRow } from './rfqReports'
+import { agingBucket, fileSyncStatus, filesMissing, inquirySummary, type RfqReportRow } from './rfqReports'
 
 const now = new Date('2026-12-15T21:00:00.000Z')
 
@@ -27,6 +27,19 @@ describe('sales report buckets', () => {
     expect(fileSyncStatus(row({ files_missing: 0, received_at: '2026-12-15T12:00:00.000Z' }), now)).toBe('synced')
     expect(fileSyncStatus(row({ files_missing: 2, received_at: '2026-12-15T20:00:00.000Z' }), now)).toBe('waiting')
     expect(fileSyncStatus(row({ files_missing: 2, received_at: '2026-12-15T12:00:00.000Z' }), now)).toBe('late')
+  })
+
+  it('describes the customer inquiry from the job and valves', () => {
+    expect(inquirySummary(row({
+      job_type: 'Field Repair',
+      customer: 'Acme',
+      site: 'Acme Plant',
+      valves: [
+        { size: '6', type: 'Gate', valveClass: '600', plantId: 'XV-1', workScope: 'Full repair' },
+        { size: '4', type: 'Globe', valveClass: '300', plantId: 'XV-2' },
+        { size: '2', type: 'Check' },
+      ],
+    }))).toBe('Field Repair · Acme Plant · 6 Gate class 600, plant XV-1, Full repair; 4 Globe class 300, plant XV-2 and 1 more')
   })
 
   it('buckets open RFQs by days since submitted', () => {

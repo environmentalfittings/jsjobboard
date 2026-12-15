@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useEmployees } from '../../hooks/useEmployees'
 import { useSalesAccess } from '../../lib/salesAccess'
-import { loadRfqReport, reportMissingView, rowsForTile, type DashboardTile, type RfqReportRow } from '../../lib/rfqReports'
+import { inquirySummary, loadRfqReport, reportMissingView, rowsForTile, type DashboardTile, type RfqReportRow } from '../../lib/rfqReports'
 import { SalesDashboard } from './SalesDashboard'
 import { SalesReports } from './SalesReports'
 import { customerByName, loadSalesCustomers, type SalesCustomer } from '../../lib/rfqCustomers'
@@ -222,8 +222,8 @@ export function SalesHomePage() {
             {tile ? rowsForTile(reportRows, tile).map((row) => (
               <Link key={row.id} className="pick" to={`/resources/sales/rfq/${row.id}/job`}>
                 <strong className="big">{row.rfq_number || 'Draft'}</strong>
-                <span>{row.customer || 'Untitled'}</span>
-                <span className="mut">{row.job_type || 'No job type'} · {row.valve_count} valves</span>
+                <span>{row.customer || 'No customer yet'}</span>
+                <span>{inquirySummary(row)}</span>
                 <span className="mut">{row.submitted_by_name || row.created_by_name || '—'}</span>
                 <span className="chip">{row.status === 'done' ? 'Done' : row.status === 'submitted' ? 'Submitted' : 'Draft'}</span>
               </Link>

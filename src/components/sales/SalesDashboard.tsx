@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { formatWhen } from '../../lib/rfqForm'
 import {
-  countLabeled, fieldSyncRows, fileSyncStatus, recentActivity, rowsForTile, submittedByWeek,
+  countLabeled, fieldSyncRows, fileSyncStatus, inquirySummary, recentActivity, rowsForTile, submittedByWeek,
   type DashboardTile, type RfqReportRow,
 } from '../../lib/rfqReports'
 
@@ -45,6 +45,8 @@ export function SalesDashboard({ rows, onOpen }: { rows: RfqReportRow[]; onOpen:
   const monthRows = rows.filter((row) => row.submitted_at && new Date(row.submitted_at).getFullYear() === now.getFullYear() && new Date(row.submitted_at).getMonth() === now.getMonth())
   const sync = fieldSyncRows(rows, now)
   const activity = recentActivity(rows)
+  const openQuotes = rowsForTile(rows, 'open', now).slice(0, 8)
+  const weekBars = [...weeks].reverse()
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div className="tiles">
@@ -56,6 +58,18 @@ export function SalesDashboard({ rows, onOpen }: { rows: RfqReportRow[]; onOpen:
         ))}
       </div>
       <section className="card">
+        <h2>Open quotes</h2>
+        <p className="mut">Submitted and still waiting. Each line is the customer and what they asked us to quote.</p>
+        {openQuotes.length === 0 ? <p className="mut">No submitted RFQs waiting on a quote.</p> : openQuotes.map((row) => (
+          <Link key={row.id} className="act" to={`/resources/sales/rfq/${row.id}/job`}>
+            <strong>{row.rfq_number || 'Draft'}</strong>
+            <span>{row.customer || 'No customer yet'}</span>
+            <span>{inquirySummary(row)}</span>
+            <span className="mut">{row.quote_due ? `Due ${row.quote_due}` : 'No due date'}{row.rep ? ` · ${row.rep}` : ''}</span>
+          </Link>
+        ))}
+      </section>
+      <section className="card">
         <h2>Field sync</h2>
         <p className="mut">Field RFQs received in the last 14 days. Problems are listed first.</p>
         {sync.length === 0 ? <p className="mut">No field RFQs in the last 14 days.</p> : (
@@ -65,8 +79,9 @@ export function SalesDashboard({ rows, onOpen }: { rows: RfqReportRow[]; onOpen:
               return (
                 <Link key={row.id} className="pick" to={`/resources/sales/rfq/${row.id}/job`}>
                   <strong>{row.rfq_number || 'Draft'}</strong>
+                  <span>{row.customer || 'No customer yet'}</span>
+                  <span>{inquirySummary(row)}</span>
                   <span>{row.submitted_by_name || row.created_by_name || '—'}</span>
-                  <span>{row.customer || '—'}</span>
                   <span className="mut">Captured {row.captured_at ? formatWhen(row.captured_at) : '—'}</span>
                   <span className="mut">Received {row.received_at ? formatWhen(row.received_at) : '—'}</span>
                   <span className="mut">{row.sync_delay_minutes == null ? '—' : `${row.sync_delay_minutes} min`}</span>
@@ -81,16 +96,18 @@ export function SalesDashboard({ rows, onOpen }: { rows: RfqReportRow[]; onOpen:
       <section className="card">
         <h2>Recent activity</h2>
         {activity.length === 0 ? <p className="mut">Nothing yet.</p> : activity.map((item) => (
-          <p key={`${item.id}-${item.kind}-${item.at}`}>
-            <Link to={`/resources/sales/rfq/${item.id}/job`}>{item.rfqNumber}</Link>
-            {' '}{item.kind.toLowerCase()} by {item.who} · {formatWhen(item.at)}
-          </p>
+          <Link key={`${item.id}-${item.kind}-${item.at}`} className="act" to={`/resources/sales/rfq/${item.id}/job`}>
+            <strong>{item.rfqNumber}</strong>
+            <span>{item.customer}</span>
+            <span>{item.inquiry}</span>
+            <span className="mut">{item.kind} by {item.who} · {formatWhen(item.at)}</span>
+          </Link>
         ))}
       </section>
       <section className="card">
         <h2>Submitted per week</h2>
-        <p className="mut">Last 12 weeks. Blue is the job board. Navy is the field.</p>
-        <Bars items={weeks.map((week) => ({ label: week.week.slice(5), count: week.jobBoard + week.field, field: week.field }))} />
+        <p className="mut">Last 12 weeks, newest first. Blue is the job board. Navy is the field.</p>
+        <Bars items={weekBars.map((week) => ({ label: week.week.slice(5), count: week.jobBoard + week.field, field: week.field }))} />
       </section>
       <section className="card">
         <h2>By rep this month</h2>

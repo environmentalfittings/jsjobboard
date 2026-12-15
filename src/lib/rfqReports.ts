@@ -1,6 +1,13 @@
 import { supabase } from './supabase'
 
-export type RfqValveFact = { type?: string; size?: string; valveClass?: string }
+export type RfqValveFact = {
+  type?: string
+  size?: string
+  valveClass?: string
+  plantId?: string
+  workScope?: string
+  application?: string
+}
 
 export type RfqReportRow = {
   id: number
@@ -127,17 +134,51 @@ export function fieldSyncRows(rows: RfqReportRow[], now = new Date()): RfqReport
     .sort((a, b) => rank[fileSyncStatus(a, now)] - rank[fileSyncStatus(b, now)] || (b.received_at ?? '').localeCompare(a.received_at ?? ''))
 }
 
-export type ActivityItem = { id: number; rfqNumber: string; kind: 'Created' | 'Submitted' | 'Done'; who: string; at: string }
+function clean(value: string | null | undefined): string {
+  return (value ?? '').trim()
+}
+
+export function valvePhrase(valve: RfqValveFact): string {
+  const identity = [clean(valve.size), clean(valve.type), clean(valve.valveClass) ? `class ${clean(valve.valveClass)}` : ''].filter(Boolean).join(' ')
+  const plant = clean(valve.plantId)
+  const scope = clean(valve.workScope) || clean(valve.application)
+  return [identity, plant ? `plant ${plant}` : '', scope].filter(Boolean).join(', ')
+}
+
+/** Job type, site, and the valves the customer asked about. */
+export function inquirySummary(row: Pick<RfqReportRow, 'job_type' | 'valves' | 'site' | 'customer' | 'part_line_count'>): string {
+  const valves = (row.valves ?? []).map(valvePhrase).filter(Boolean)
+  const shown = valves.slice(0, 2).join('; ')
+  const more = valves.length > 2 ? ` and ${valves.length - 2} more` : ''
+  const work = shown ? `${shown}${more}` : row.part_line_count ? `${row.part_line_count} part lines` : ''
+  const site = clean(row.site) && clean(row.site) !== clean(row.customer) ? clean(row.site) : ''
+  return [clean(row.job_type), site, work].filter(Boolean).join(' · ') || 'No job details yet'
+}
+
+export type ActivityItem = {
+  id: number
+  rfqNumber: string
+  kind: 'Created' | 'Submitted' | 'Done'
+  who: string
+  at: string
+  customer: string
+  inquiry: string
+}
 
 export function recentActivity(rows: RfqReportRow[]): ActivityItem[] {
   const events: ActivityItem[] = []
   for (const row of rows) {
-    const number = row.rfq_number || 'Draft'
-    if (row.created_at) events.push({ id: row.id, rfqNumber: number, kind: 'Created', who: row.created_by_name || '—', at: row.created_at })
-    if (row.submitted_at) events.push({ id: row.id, rfqNumber: number, kind: 'Submitted', who: row.submitted_by_name || '—', at: row.submitted_at })
-    if (row.done_at) events.push({ id: row.id, rfqNumber: number, kind: 'Done', who: row.done_by_name || '—', at: row.done_at })
+    const shared = {
+      id: row.id,
+      rfqNumber: row.rfq_number || 'Draft',
+      customer: row.customer || 'No customer yet',
+      inquiry: inquirySummary(row),
+    }
+    if (row.created_at) events.push({ ...shared, kind: 'Created', who: row.created_by_name || '—', at: row.created_at })
+    if (row.submitted_at) events.push({ ...shared, kind: 'Submitted', who: row.submitted_by_name || '—', at: row.submitted_at })
+    if (row.done_at) events.push({ ...shared, kind: 'Done', who: row.done_by_name || '—', at: row.done_at })
   }
-  return events.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 20)
+  return events.sort((a, b) => b.at.localeCompare(a.at)).slice(0, 12)
 }
 
 export function weekStart(iso: string): string {

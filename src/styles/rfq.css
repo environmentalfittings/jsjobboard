@@ -66,6 +66,8 @@
 .rfq .tabs a, .rfq .tabs button { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 16px; text-decoration: none; font-weight: 600; color: var(--rfq-muted); border: 0; border-bottom: 3px solid transparent; white-space: nowrap; background: transparent; cursor: pointer; font-size: 15px; }
 .rfq .tabs a.on, .rfq .tabs button.on { color: var(--rfq-navy); border-bottom-color: var(--rfq-blue); }
 .rfq button.tile { text-align: left; font: inherit; color: inherit; }
+.rfq .act { display: grid; grid-template-columns: 108px minmax(120px, 0.8fr) minmax(180px, 1.6fr) auto; gap: 4px 16px; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--rfq-line); text-decoration: none; color: inherit; }
+.rfq .act:hover { background: #fafbfc; }
 .rfq .bars { display: flex; flex-direction: column; gap: 8px; }
 .rfq .barline { display: grid; grid-template-columns: 110px 1fr 36px; gap: 8px; align-items: center; }
 .rfq .bar { display: flex; height: 14px; background: #e8eaee; border-radius: 99px; overflow: hidden; }
@@ -95,6 +97,7 @@
   .rfq { padding: 16px 14px 48px; margin: 0; }
   .rfq h1 { font-size: 26px; }
   .rfq .grid { grid-template-columns: 1fr; }
+  .rfq .act { grid-template-columns: 1fr; gap: 2px; }
   .rfq .side { position: static; min-width: 0; }
   .rfq .card, .rfq .o .body { padding-left: 14px; padding-right: 14px; }
 }
