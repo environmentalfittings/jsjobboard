@@ -184,6 +184,9 @@ begin
 end;
 $$;
 
+-- The new opportunity column sits in the middle, so the view must be dropped first.
+drop view if exists public.sales_rfq_report;
+
 create or replace view public.sales_rfq_report
 with (security_invoker = true) as
 select
