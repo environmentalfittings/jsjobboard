@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useEmployees } from '../../hooks/useEmployees'
 import { useSalesAccess } from '../../lib/salesAccess'
 import { inquirySummary, loadRfqReport, reportMissingView, rowsForTile, type DashboardTile, type RfqReportRow } from '../../lib/rfqReports'
+import { rfqListSummary } from '../../lib/rfqForm'
 import { SalesDashboard } from './SalesDashboard'
 import { SalesReports } from './SalesReports'
 import { customerByName, loadSalesCustomers, type SalesCustomer } from '../../lib/rfqCustomers'
@@ -24,11 +25,6 @@ import '../../styles/rfq.css'
 
 const PAGE = 40
 
-function valveCount(row: SalesFormRow): number {
-  const payload = row.payload as RfqPayload
-  return (payload.valves ?? []).filter((line) => Object.values(line).some((value) => typeof value === 'string' && value.trim())).length
-}
-
 export function SalesHomePage() {
   const access = useSalesAccess()
   const navigate = useNavigate()
@@ -48,6 +44,7 @@ export function SalesHomePage() {
   const [tab, setTab] = useState<'dashboard' | 'rfqs' | 'reports'>('dashboard')
   const [tile, setTile] = useState<DashboardTile | null>(null)
   const [reportRows, setReportRows] = useState<RfqReportRow[]>([])
+  const [reportReady, setReportReady] = useState(false)
   const [reportNote, setReportNote] = useState<string | null>(null)
   const [offset, setOffset] = useState(0)
   const sentinel = useRef<HTMLDivElement | null>(null)
@@ -111,6 +108,7 @@ export function SalesHomePage() {
     let cancel = false
     void loadRfqReport({ seeAll: access.isAdmin || access.isManager, userId: access.userId }).then((result) => {
       if (cancel) return
+      setReportReady(true)
       if (result.error) {
         setReportRows([])
         setReportNote(reportMissingView(result.error)
@@ -170,9 +168,10 @@ export function SalesHomePage() {
             <button type="button" className={tab === 'rfqs' ? 'on' : ''} onClick={() => setTab('rfqs')}>RFQs</button>
             <button type="button" className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>Reports</button>
           </nav>
-          {reportNote ? <p className="banner">{reportNote}</p> : null}
-          {tab === 'dashboard' ? <SalesDashboard rows={reportRows} onOpen={(next) => { setTile(next); setTab('rfqs') }} /> : null}
-          {tab === 'reports' ? <SalesReports rows={reportRows} /> : null}
+          {tab !== 'rfqs' && !reportReady ? <p className="mut">Loading the dashboard…</p> : null}
+          {tab !== 'rfqs' && reportReady && reportNote ? <p className="banner bad">{reportNote}</p> : null}
+          {tab === 'dashboard' && reportReady && !reportNote ? <SalesDashboard rows={reportRows} onOpen={(next) => { setTile(next); setTab('rfqs') }} /> : null}
+          {tab === 'reports' && reportReady && !reportNote ? <SalesReports rows={reportRows} /> : null}
           {tab === 'rfqs' ? (
           <>
           <div className="filters" role="tablist">
@@ -222,6 +221,7 @@ export function SalesHomePage() {
             {tile ? rowsForTile(reportRows, tile).map((row) => (
               <Link key={row.id} className="pick" to={`/resources/sales/rfq/${row.id}/job`}>
                 <strong className="big">{row.rfq_number || 'Draft'}</strong>
+                {row.opportunity ? <span>{row.opportunity}</span> : null}
                 <span>{row.customer || 'No customer yet'}</span>
                 <span>{inquirySummary(row)}</span>
                 <span className="mut">{row.submitted_by_name || row.created_by_name || '—'}</span>
@@ -242,8 +242,9 @@ export function SalesHomePage() {
               return (
                 <Link key={row.id} className="pick" to={href}>
                   <strong className="big">{row.form_kind === 'rfq' ? row.rfq_number || 'Draft' : 'Customer form'}</strong>
+                  {row.form_kind === 'rfq' && payload.opportunityTitle ? <span>{payload.opportunityTitle}</span> : null}
                   <span>{customer || 'Untitled'}</span>
-                  {row.form_kind === 'rfq' ? <span className="mut">{payload.jobType || 'No job type'} · {valveCount(row)} valves</span> : null}
+                  {row.form_kind === 'rfq' ? <span className="mut">{rfqListSummary(payload)}</span> : null}
                   <span className="mut">{who}</span>
                   <span className="mut">{formatWhen(row.submitted_at || row.updated_at)}</span>
                   {row.form_kind === 'rfq' ? <span className="mut">Due {payload.requiredQuoteDate || '—'}</span> : null}

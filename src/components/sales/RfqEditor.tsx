@@ -6,9 +6,9 @@ import { saveNewAssetsFromRfq, findCustomerValves, type FoundValve } from '../..
 import { contactChoices, customerByName, loadSalesCustomers, siteChoices, type SalesCustomer } from '../../lib/rfqCustomers'
 import {
   ADDRESS_LOCK_KEYS, RFQ_HELP, VALVE_CAP, addPastedValves, copyValveLine,
-  copyValvesOntoRfq, fillFromServiceValve, formatWhen, isValveBlank, jobBlanks, markTagPhotos,
+  copyValvesOntoRfq, crewShortHours, fillFromServiceValve, formatWhen, isValveBlank, jobBlanks, markTagPhotos,
   normalizeRfqPayload, parseValvePaste, partsRequestWarning, refillContact, refillCustomer, refillSite,
-  safetyHoursError, setActuatorField, setPartField, setPayloadField, setQuoteField, shippingWarning,
+  rfqListSummary, rfqValueErrors, safetyHoursError, setActuatorField, setPartField, setPayloadField, setQuoteField, shipToNotice,
   submitBlockers, unlockAddress,
   valveBlankCount, valveSummary,
 } from '../../lib/rfqForm'
@@ -24,7 +24,8 @@ import {
   emptyValveLine, fieldArrivalNote, lastDayLabel, loadSalesForm, rfqTitle, salesFormMissingTable, US_STATES,
   saveSalesForm, type RfqPayload, type SalesFormStatus,
 } from '../../lib/salesForms'
-import { createSaveLane, keptFormStatus } from '../../lib/rfqSave'
+import { createSaveLane, keptFormStatus, nonNegativeError, quantityError } from '../../lib/rfqSave'
+import { jobFieldApplies } from '../../lib/rfqShared'
 import {
   blocksBlankOverwrite, clearBrowserDraft, customerPickNeedsConfirm, finishSuccessfulSave,
   openRfqDraft, planDraftWrite, readStoredRfqDraft, rfqDraftKey, writeBrowserDraft,
@@ -35,6 +36,7 @@ import { BlankList, Card, Combo, Field, SalesBackLink, Seg } from './rfqUi'
 import '../../styles/rfq.css'
 
 const SECTIONS = ['job', 'valves', 'parts', 'files', 'estimate', 'send'] as const
+const NAV_SECTIONS = SECTIONS.filter((item) => item !== 'send')
 type Section = typeof SECTIONS[number]
 function readNewDraft(): RfqPayload | null {
   return readStoredRfqDraft(localStorage.getItem(rfqDraftKey(null)))?.payload ?? null
@@ -177,6 +179,11 @@ export function SalesRfqPage() {
         const current = payloadRef.current
         if (serverPayload.current && blocksBlankOverwrite(serverPayload.current, current, userEdited.current)) {
           setError('This blank form was not saved over the RFQ.')
+          return false
+        }
+        const numberProblems = rfqValueErrors(current)
+        if (numberProblems.length) {
+          setError(numberProblems[0])
           return false
         }
         const savedJson = JSON.stringify(current)
@@ -351,16 +358,19 @@ export function SalesRfqPage() {
   async function submit() {
     const blockers = submitBlockers(payload)
     if (blockers.length) {
-      setError(`${blockers.join(' and ')} ${blockers.length === 1 ? 'is' : 'are'} required.`)
+      setError(`Cannot submit. ${blockers.join('. ')}.`)
       return
     }
-    const safety = safetyHoursError(payload.safetyHours)
-    if (safety) {
-      setError(safety)
+    const numbers = rfqValueErrors(payload)
+    if (numbers.length) {
+      setError(numbers[0])
       return
     }
+    const short = crewShortHours(payload)
+    if (short > 0 && !window.confirm(`Crew hours are short by ${Math.round(short)}. Submit anyway?`)) return
+    const minimum = new Set(blockers)
     const blanks = [
-      ...jobBlanks(payload).map((item) => item.label),
+      ...jobBlanks(payload).map((item) => item.label).filter((label) => !minimum.has(label)),
       ...payload.valves.filter((line) => !isValveBlank(line) && valveBlankCount(line) > 0).map((line) => `${valveSummary(line)} has blanks`),
     ]
     if (blanks.length && !window.confirm(`These are still blank:\n\n${blanks.slice(0, 20).join('\n')}\n\nSubmit anyway?`)) return
@@ -369,12 +379,25 @@ export function SalesRfqPage() {
     else setError((current) => current ? `This was not submitted. ${current}` : 'This was not submitted. Nothing was lost.')
   }
 
+  async function markDone() {
+    const short = crewShortHours(payload)
+    if (short > 0 && !window.confirm(`Crew hours are short by ${Math.round(short)}. Mark this RFQ done anyway?`)) return
+    const saved = await persist('done')
+    if (saved) setNotice('Marked done.')
+    else setError((current) => current ? `This was not marked done. ${current}` : 'This was not marked done.')
+  }
+
   function printForm() {
     const preview = openPreviewWindow()
     showHtmlPreview(buildRfqPrintHtml(payload, number ?? ''), preview)
   }
 
   const customer = customerByName(customers, payload.customerName)
+  const bill = customer?.details
+  const addressNotice = shipToNotice(
+    { street: bill?.bill_street ?? '', city: bill?.bill_city ?? '', state: bill?.bill_state ?? '', zip: bill?.bill_zip ?? '' },
+    { street: payload.street, city: payload.city, state: payload.state, zip: payload.zip },
+  )
   const sites = customer ? siteChoices(customer) : []
   const contacts = customer ? contactChoices(customer) : []
   const visibleValves = payload.valves
@@ -391,13 +414,14 @@ export function SalesRfqPage() {
   return (
     <div className="rfq">
       <div className="main" style={{ maxWidth: 1240, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        <div className="spread">
+        <div className="spread topbar">
           <div>
             <SalesBackLink />
             <div className="row">
               <h1>{number || 'New RFQ'}</h1>
+              {payload.opportunityTitle ? <span>{payload.opportunityTitle}</span> : null}
               <span className="mut">{payload.customerName || 'No customer yet'}</span>
-              <span className="chip">{status === 'submitted' ? 'Submitted' : 'Draft'}</span>
+              <span className="chip">{status === 'done' ? 'Done' : status === 'submitted' ? 'Submitted' : 'Draft'}</span>
               {origin.source === 'field' ? <span className="chip">From the field</span> : null}
               {origin.source === 'field' && origin.filesExpected > files.length ? <span className="chip w">{files.length} of {origin.filesExpected} files received</span> : null}
             </div>
@@ -405,13 +429,13 @@ export function SalesRfqPage() {
           <div className="row">
             <span className="mut">{saving ? 'Saving…' : savedAt ? `Saved ${formatWhen(savedAt)}` : 'Not saved yet'}</span>
             <button type="button" className="btn" onClick={printForm}>Print</button>
-            <button type="button" className="btn" onClick={() => goto('send')}>Send</button>
             {formId && access.canFill ? <button type="button" className="btn" disabled={conflict} onClick={() => void persist(status === 'draft' ? 'draft' : undefined)}>{status === 'draft' ? 'Save draft' : 'Save changes'}</button> : null}
+            {status === 'submitted' && access.canFill ? <button type="button" className="btn" disabled={conflict} onClick={() => void markDone()}>Mark done</button> : null}
             {status === 'draft' && access.canFill ? <button type="button" className="btn p" disabled={disabled || conflict} onClick={() => void submit()}>Submit</button> : null}
           </div>
         </div>
         <nav className="tabs" aria-label="RFQ sections">
-          {SECTIONS.map((item) => (
+          {NAV_SECTIONS.map((item) => (
             <a key={item} className={section === item ? 'on' : ''} href={formId ? `/resources/sales/rfq/${formId}/${item}` : `/resources/sales/rfq/new/${item}`} onClick={(event) => { event.preventDefault(); goto(item) }}>
               {item === 'files' ? `Files${fileCount ? ` ${fileCount}` : ''}` : item[0].toUpperCase() + item.slice(1)}
             </a>
@@ -436,7 +460,8 @@ export function SalesRfqPage() {
           <p className="banner">Unsaved changes from this browser: <button type="button" className="btn" onClick={keepBrowserDraft}>Keep them</button> <button type="button" className="btn" onClick={discardBrowserDraft}>Discard</button></p>
         ) : null}
         {partsRequestWarning(payload) ? <p className="banner">Parts request also</p> : null}
-        {shippingWarning(payload) ? <p className="banner">Shipping address is different</p> : null}
+        {addressNotice === 'different' ? <p className="banner">Shipping address is different</p> : null}
+        {addressNotice === 'incomplete' ? <p className="banner">Address incomplete</p> : null}
 
         {section === 'job' ? (
           <div className="layout">
@@ -458,12 +483,15 @@ export function SalesRfqPage() {
                     <Field id="rfq-jobTitle" label="Job title" value={payload.jobTitle} disabled={disabled} locked={(payload.locked ?? []).includes('jobTitle')} onChange={(value) => setField('jobTitle', value)} />
                     <Field id="rfq-email" label="Email" value={payload.email} disabled={disabled} locked={(payload.locked ?? []).includes('email')} onChange={(value) => setField('email', value)} />
                     <Field id="rfq-phone" label="Phone" value={payload.phone} disabled={disabled} locked={(payload.locked ?? []).includes('phone')} onChange={(value) => setField('phone', value)} />
-                    <Field id="rfq-hoursToSite" label="Hours to site" value={payload.hoursToSite ?? ''} disabled={disabled} locked={(payload.locked ?? []).includes('hoursToSite')} onChange={(value) => setField('hoursToSite', value)} />
-                    <Field id="rfq-milesToSite" label="Miles to site" value={payload.milesToSite ?? ''} disabled={disabled} locked={(payload.locked ?? []).includes('milesToSite')} onChange={(value) => setField('milesToSite', value)} />
+                  <Field id="rfq-hoursToSite" label="Hours to site" error={nonNegativeError(payload.hoursToSite ?? '')} value={payload.hoursToSite ?? ''} disabled={disabled} locked={(payload.locked ?? []).includes('hoursToSite')} onChange={(value) => setField('hoursToSite', value)} />
+                  <Field id="rfq-milesToSite" label="Miles to site" error={nonNegativeError(payload.milesToSite ?? '')} value={payload.milesToSite ?? ''} disabled={disabled} locked={(payload.locked ?? []).includes('milesToSite')} onChange={(value) => setField('milesToSite', value)} />
                   </div>
                 ) : (
                   <p className="mut">{[payload.street, payload.city, payload.state, payload.zip].filter(Boolean).join(', ') || 'No address yet'} · {payload.phone || 'No phone'} · {payload.accountManager || 'No account manager'}</p>
                 )}
+              </Card>
+              <Card title="Opportunity">
+                <Field id="rfq-opportunity" label="Opportunity title" need={false} wide placeholder="ACME - Unit 7 December outage - gate valves" value={payload.opportunityTitle ?? ''} disabled={disabled} onChange={(value) => setField('opportunityTitle', value)} />
               </Card>
               <Card title="Job type">
                 <div className="tiles">
@@ -478,8 +506,8 @@ export function SalesRfqPage() {
               </Card>
               <Card title="Dates">
                 <div className="grid">
-                  <Field id="rfq-firstDay" label="First possible day of work" type="date" value={payload.firstDay} disabled={disabled} locked={(payload.locked ?? []).includes('firstDay')} onChange={(value) => setField('firstDay', value)} />
-                  <Field id="rfq-firstTime" label="Time" type="time" need={false} value={payload.firstTime} disabled={disabled} onChange={(value) => setField('firstTime', value)} />
+                  {jobFieldApplies(payload.jobType, 'firstDay') ? <Field id="rfq-firstDay" label="First possible day of work" type="date" value={payload.firstDay} disabled={disabled} locked={(payload.locked ?? []).includes('firstDay')} onChange={(value) => setField('firstDay', value)} /> : null}
+                  {jobFieldApplies(payload.jobType, 'firstDay') ? <Field id="rfq-firstTime" label="Time" type="time" need={false} value={payload.firstTime} disabled={disabled} onChange={(value) => setField('firstTime', value)} /> : null}
                   <Field id="rfq-lastDay" label={lastDayLabel(payload.jobType)} type="date" value={payload.lastDay} disabled={disabled} locked={(payload.locked ?? []).includes('lastDay')} onChange={(value) => setField('lastDay', value)} />
                   <Field id="rfq-lastTime" label="Time" type="time" need={false} value={payload.lastTime} disabled={disabled} onChange={(value) => setField('lastTime', value)} />
                   <Field id="rfq-requiredQuoteDate" label="Required quote date" type="date" value={payload.requiredQuoteDate} disabled={disabled} locked={(payload.locked ?? []).includes('requiredQuoteDate')} onChange={(value) => setField('requiredQuoteDate', value)} />
@@ -491,15 +519,15 @@ export function SalesRfqPage() {
               <Card title="On site">
                 <div className="grid">
                   <Seg name="billing" label="Billing" help={RFQ_HELP.billing} value={payload.billing} options={lists.rfq_billing ?? ['Fixed', 'T&M']} disabled={disabled} onChange={(value) => setField('billing', value)} />
-                  <Field id="rfq-safetyHours" label="Safety hours" bad={Boolean(safetyHoursError(payload.safetyHours))} value={payload.safetyHours} disabled={disabled} locked={(payload.locked ?? []).includes('safetyHours')} onChange={(value) => setField('safetyHours', value)} />
-                  <Field id="rfq-screening" label="Screening" value={payload.screening} options={lists.rfq_screening} disabled={disabled} onChange={(value) => setField('screening', value)} />
-                  <Field id="rfq-preVisit" label="Pre-visit" value={payload.preVisit} options={lists.rfq_previsit} disabled={disabled} onChange={(value) => setField('preVisit', value)} />
+                  {jobFieldApplies(payload.jobType, 'safetyHours') ? <Field id="rfq-safetyHours" label="Safety hours" bad={Boolean(safetyHoursError(payload.safetyHours))} error={safetyHoursError(payload.safetyHours)} value={payload.safetyHours} disabled={disabled} locked={(payload.locked ?? []).includes('safetyHours')} onChange={(value) => setField('safetyHours', value)} /> : null}
+                  {jobFieldApplies(payload.jobType, 'screening') ? <Field id="rfq-screening" label="Screening" value={payload.screening} options={lists.rfq_screening} disabled={disabled} onChange={(value) => setField('screening', value)} /> : null}
+                  {jobFieldApplies(payload.jobType, 'preVisit') ? <Field id="rfq-preVisit" label="Pre-visit" value={payload.preVisit} options={lists.rfq_previsit} disabled={disabled} onChange={(value) => setField('preVisit', value)} /> : null}
                   <Field id="rfq-specialEquipment" label="Special equipment" value={payload.specialEquipment} options={lists.rfq_special_equipment} disabled={disabled} onChange={(value) => setField('specialEquipment', value)} />
-                  <Seg name="crane" label="Crane" help={RFQ_HELP.siteRole} value={payload.crane} options={lists.rfq_site_role ?? ['JS', 'Customer', 'Notes', 'N/A']} disabled={disabled} onChange={(value) => setField('crane', value)} />
-                  <Seg name="scaffold" label="Scaffold" help={RFQ_HELP.siteRole} value={payload.scaffold} options={lists.rfq_site_role ?? ['JS', 'Customer', 'Notes', 'N/A']} disabled={disabled} onChange={(value) => setField('scaffold', value)} />
-                  <Seg name="rig" label="Rig points" help={RFQ_HELP.siteRole} value={payload.rigPoints} options={lists.rfq_site_role ?? ['JS', 'Customer', 'Notes', 'N/A']} disabled={disabled} onChange={(value) => setField('rigPoints', value)} />
-                  <Field id="rfq-machining" label="Machining" value={payload.machining} options={lists.rfq_machining} disabled={disabled} onChange={(value) => setField('machining', value)} />
-                  <Field id="rfq-calibrations" label="Calibrations" help={RFQ_HELP.calibrations} value={payload.calibrations} options={lists.rfq_calibration} disabled={disabled} onChange={(value) => setField('calibrations', value)} />
+                  {jobFieldApplies(payload.jobType, 'crane') ? <Seg name="crane" label="Crane" help={RFQ_HELP.siteRole} value={payload.crane} options={lists.rfq_site_role ?? ['JS', 'Customer', 'Notes', 'N/A']} disabled={disabled} onChange={(value) => setField('crane', value)} /> : null}
+                  {jobFieldApplies(payload.jobType, 'scaffold') ? <Seg name="scaffold" label="Scaffold" help={RFQ_HELP.siteRole} value={payload.scaffold} options={lists.rfq_site_role ?? ['JS', 'Customer', 'Notes', 'N/A']} disabled={disabled} onChange={(value) => setField('scaffold', value)} /> : null}
+                  {jobFieldApplies(payload.jobType, 'rigPoints') ? <Seg name="rig" label="Rig points" help={RFQ_HELP.siteRole} value={payload.rigPoints} options={lists.rfq_site_role ?? ['JS', 'Customer', 'Notes', 'N/A']} disabled={disabled} onChange={(value) => setField('rigPoints', value)} /> : null}
+                  {jobFieldApplies(payload.jobType, 'machining') ? <Field id="rfq-machining" label="Machining" value={payload.machining} options={lists.rfq_machining} disabled={disabled} onChange={(value) => setField('machining', value)} /> : null}
+                  {jobFieldApplies(payload.jobType, 'calibrations') ? <Field id="rfq-calibrations" label="Calibrations" help={RFQ_HELP.calibrations} value={payload.calibrations} options={lists.rfq_calibration} disabled={disabled} onChange={(value) => setField('calibrations', value)} /> : null}
                 </div>
               </Card>
               <Card title="Quote terms">
@@ -507,8 +535,8 @@ export function SalesRfqPage() {
                   <Field id="rfq-rep" label="JS rep" value={payload.rep} options={access.reps} disabled={disabled} onChange={(value) => setField('rep', value)} />
                   <Field id="rfq-submittedBy" label="Submitted by" value={payload.submittedBy} options={access.people} disabled={disabled} onChange={(value) => setField('submittedBy', value)} />
                   <Seg name="competitive" label="Competitive pricing" value={payload.competitivePricing} options={lists.rfq_competitive ?? ['YES', 'NO', 'Allied']} disabled={disabled} onChange={(value) => setField('competitivePricing', value)} />
-                  <Field id="rfq-oldParts" label="Old parts" value={payload.oldParts} options={lists.rfq_old_parts} disabled={disabled} onChange={(value) => setField('oldParts', value)} />
-                  <Field id="rfq-partsDelivery" label="Parts delivery" value={payload.partsDelivery} options={lists.rfq_parts_delivery} disabled={disabled} onChange={(value) => setField('partsDelivery', value)} />
+                  {jobFieldApplies(payload.jobType, 'oldParts') ? <Field id="rfq-oldParts" label="Old parts" value={payload.oldParts} options={lists.rfq_old_parts} disabled={disabled} onChange={(value) => setField('oldParts', value)} /> : null}
+                  {jobFieldApplies(payload.jobType, 'partsDelivery') ? <Field id="rfq-partsDelivery" label="Parts delivery" value={payload.partsDelivery} options={lists.rfq_parts_delivery} disabled={disabled} onChange={(value) => setField('partsDelivery', value)} /> : null}
                 </div>
                 <Field id="rfq-comments" label="Comments" textarea need={false} value={payload.comments} disabled={disabled} onChange={(value) => setField('comments', value)} />
                 <Field id="rfq-quoteNotes" label="Notes for quoting" textarea need={false} value={payload.quoteNotes} disabled={disabled} onChange={(value) => setField('quoteNotes', value)} />
@@ -519,8 +547,7 @@ export function SalesRfqPage() {
               <section className="card">
                 <h2>This RFQ</h2>
                 <p>Quote due {payload.requiredQuoteDate || '—'}</p>
-                <p>{payload.valves.length} valves</p>
-                <p>{payload.quoteValves.length + payload.actuators.length + payload.parts.length} parts lines</p>
+                <p>{rfqListSummary(payload)}</p>
               </section>
             </aside>
           </div>
@@ -581,17 +608,18 @@ export function SalesRfqPage() {
         {section === 'send' ? (
           <section className="card">
             <h2>Send</h2>
-            <p>Sending from the field app is on hold. Print is ready, and the email step will be added when the new send process is released.</p>
-            <button type="button" className="btn p" onClick={printForm}>Print</button>
+            <p>Email sending is not set up yet. Print or download the PDF instead.</p>
+            <button type="button" className="btn" onClick={printForm}>Print</button>
           </section>
         ) : null}
         <div className="foot">
           <button type="button" className="btn" onClick={() => {
-            const index = SECTIONS.indexOf(section)
+            const index = NAV_SECTIONS.indexOf(section as typeof NAV_SECTIONS[number])
             if (index <= 0) navigate('/resources/sales')
-            else goto(SECTIONS[index - 1])
+            else goto(NAV_SECTIONS[index - 1])
           }}>Back</button>
-          {section !== 'send' ? <button type="button" className="btn p" onClick={() => goto(SECTIONS[SECTIONS.indexOf(section) + 1])}>Next</button> : null}
+          {section !== 'estimate' && section !== 'send' ? <button type="button" className="btn" onClick={() => goto(NAV_SECTIONS[NAV_SECTIONS.indexOf(section as typeof NAV_SECTIONS[number]) + 1])}>Next</button> : null}
+          {status === 'draft' && access.canFill ? <button type="button" className="btn p" disabled={disabled || conflict} onClick={() => void submit()}>Submit</button> : null}
         </div>
       </div>
     </div>
@@ -781,7 +809,7 @@ function PartsSection(props: {
           {props.openPart === line.id ? (
             <div className="body grid">
               <Combo id={`q-${index}-pid`} label="Plant ID" value={line.plantId} options={plantIds} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, quoteValves: current.quoteValves.map((item, itemIndex) => itemIndex === index ? fillFromServiceValve(setQuoteField(item, 'plantId', value), current.valves.find((valve) => valve.plantId.trim().toLowerCase() === value.trim().toLowerCase()), 'quote') : item) }))} />
-              <Field id={`q-${index}-qty`} label="Quantity" help={RFQ_HELP.qty} value={line.qty} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, quoteValves: current.quoteValves.map((item, itemIndex) => itemIndex === index ? setQuoteField(item, 'qty', value) : item) }))} />
+              <Field id={`q-${index}-qty`} label="Quantity" help={RFQ_HELP.qty} error={quantityError(line.qty, Boolean(line.oem.trim() || line.type.trim() || line.plantId.trim() || line.details.trim()))} value={line.qty} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, quoteValves: current.quoteValves.map((item, itemIndex) => itemIndex === index ? setQuoteField(item, 'qty', value) : item) }))} />
               <Field id={`q-${index}-oem`} label="OEM" value={line.oem} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, quoteValves: current.quoteValves.map((item, itemIndex) => itemIndex === index ? setQuoteField(item, 'oem', value) : item) }))} />
               <Field id={`q-${index}-brand`} label="Preferred brand" value={line.preferredBrand} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, quoteValves: current.quoteValves.map((item, itemIndex) => itemIndex === index ? setQuoteField(item, 'preferredBrand', value) : item) }))} />
               <Field id={`q-${index}-size`} label="Size" value={line.size} options={RFQ_SIZES} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, quoteValves: current.quoteValves.map((item, itemIndex) => itemIndex === index ? setQuoteField(item, 'size', value) : item) }))} />
@@ -810,7 +838,7 @@ function PartsSection(props: {
           {props.openPart === line.id ? (
             <div className="body grid">
               <Combo id={`a-${index}-pid`} label="Plant ID" value={line.plantId} options={plantIds} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, actuators: current.actuators.map((item, itemIndex) => itemIndex === index ? fillFromServiceValve(setActuatorField(item, 'plantId', value), current.valves.find((valve) => valve.plantId.trim().toLowerCase() === value.trim().toLowerCase()), 'actuator') : item) }))} />
-              <Field id={`a-${index}-qty`} label="Quantity" help={RFQ_HELP.qty} value={line.qty} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, actuators: current.actuators.map((item, itemIndex) => itemIndex === index ? setActuatorField(item, 'qty', value) : item) }))} />
+              <Field id={`a-${index}-qty`} label="Quantity" help={RFQ_HELP.qty} error={quantityError(line.qty, Boolean(line.oem.trim() || line.type.trim() || line.plantId.trim() || line.sizeModel.trim()))} value={line.qty} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, actuators: current.actuators.map((item, itemIndex) => itemIndex === index ? setActuatorField(item, 'qty', value) : item) }))} />
               <Field id={`a-${index}-oem`} label="OEM" value={line.oem} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, actuators: current.actuators.map((item, itemIndex) => itemIndex === index ? setActuatorField(item, 'oem', value) : item) }))} />
               <Field id={`a-${index}-brand`} label="Preferred brand" value={line.preferredBrand} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, actuators: current.actuators.map((item, itemIndex) => itemIndex === index ? setActuatorField(item, 'preferredBrand', value) : item) }))} />
               <Field id={`a-${index}-size`} label="Size / model" value={line.sizeModel} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, actuators: current.actuators.map((item, itemIndex) => itemIndex === index ? setActuatorField(item, 'sizeModel', value) : item) }))} />
@@ -840,7 +868,7 @@ function PartsSection(props: {
           {props.openPart === line.id ? (
             <div className="body grid">
               <Combo id={`p-${index}-pid`} label="Plant ID" value={line.plantId} options={plantIds} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, parts: current.parts.map((item, itemIndex) => itemIndex === index ? fillFromServiceValve(setPartField(item, 'plantId', value), current.valves.find((valve) => valve.plantId.trim().toLowerCase() === value.trim().toLowerCase()), 'part') : item) }))} />
-              <Field id={`p-${index}-qty`} label="Quantity" value={line.qty} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, parts: current.parts.map((item, itemIndex) => itemIndex === index ? setPartField(item, 'qty', value) : item) }))} />
+              <Field id={`p-${index}-qty`} label="Quantity" help={RFQ_HELP.qty} error={quantityError(line.qty, Boolean(line.description.trim() || line.oem.trim() || line.plantId.trim() || line.oemPartNumber.trim()))} value={line.qty} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, parts: current.parts.map((item, itemIndex) => itemIndex === index ? setPartField(item, 'qty', value) : item) }))} />
               <Field id={`p-${index}-oem`} label="OEM" value={line.oem} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, parts: current.parts.map((item, itemIndex) => itemIndex === index ? setPartField(item, 'oem', value) : item) }))} />
               <Field id={`p-${index}-brand`} label="Preferred brand" value={line.preferredBrand} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, parts: current.parts.map((item, itemIndex) => itemIndex === index ? setPartField(item, 'preferredBrand', value) : item) }))} />
               <Field id={`p-${index}-size`} label="Size" value={line.size} disabled={props.disabled} onChange={(value) => props.setPayload((current) => ({ ...current, parts: current.parts.map((item, itemIndex) => itemIndex === index ? setPartField(item, 'size', value) : item) }))} />

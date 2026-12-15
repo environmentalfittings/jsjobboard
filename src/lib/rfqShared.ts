@@ -185,6 +185,8 @@ export type RfqPayload = {
   partsComments: string
   submittedBy: string
   dateSubmitted: string
+  /** Short name for the list, search, and reports. Optional. */
+  opportunityTitle?: string
   locked?: string[]
   hoursToSite?: string
   milesToSite?: string
@@ -221,6 +223,25 @@ export function addDaysIso(isoDate: string, days: number): string {
 
 export function isFieldJobType(jobType: string): boolean {
   return jobType === 'Field Repair' || jobType === 'Field + Shop'
+}
+
+export const PARTS_JOB_TYPES = ['Parts (buy)', 'Parts (make)'] as const
+export const REPAIR_JOB_TYPES = ['Field Repair', 'Shop Repair', 'Field + Shop', 'Inspect at JS'] as const
+
+const PARTS_SKIPPED_FIELDS = new Set([
+  'firstDay', 'oldParts', 'safetyHours', 'screening', 'preVisit',
+  'crane', 'scaffold', 'rigPoints', 'machining', 'calibrations',
+])
+
+/**
+ * Questions the job page, the blank checklist, and Submit ask.
+ * The field app copies this file and uses the same list.
+ * Parts jobs skip site-work questions. Field Repair skips parts delivery.
+ */
+export function jobFieldApplies(jobType: string, field: string): boolean {
+  if ((PARTS_JOB_TYPES as readonly string[]).includes(jobType) && PARTS_SKIPPED_FIELDS.has(field)) return false
+  if (jobType === 'Field Repair' && field === 'partsDelivery') return false
+  return true
 }
 
 export function newLineId(): string {
@@ -284,6 +305,7 @@ export function emptyRfqPayload(submittedBy = ''): RfqPayload {
     parts: [],
     knownIssues: '', comments: '', quoteNotes: '', partsComments: '',
     submittedBy, dateSubmitted,
+    opportunityTitle: '',
     locked: [],
     hoursToSite: '',
     milesToSite: '',

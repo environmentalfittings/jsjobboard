@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { emptyCostDoc, loadFormCosts, RATE_LABELS, saveFormCosts, type RfqCostDoc } from '../../lib/rfqCosts'
-import { calculateEstimate, priceEstimate, splitByValve, type Rates, type Trip } from '../../lib/rfqEstimate'
+import { calculateEstimate, laborBalance, priceEstimate, splitByValve, type Rates, type Trip } from '../../lib/rfqEstimate'
 import { emptyEstimate, emptyTrip, shopOnlyJob, syncEstimateDraft, workDayCount } from '../../lib/rfqForm'
-import { createSaveLane } from '../../lib/rfqSave'
+import { createSaveLane, nonNegativeError } from '../../lib/rfqSave'
 import type { RfqPayload, RfqTrip } from '../../lib/salesForms'
 import { loadLaborStandards, loadRfqSettings, settingNumber, type LaborStandard, type RfqSetting } from '../../lib/rfqSettings'
 import { Field, Seg } from './rfqUi'
@@ -174,6 +174,8 @@ export function RfqEstimateSection({
   function queueMoney(next: RfqCostDoc) {
     if (!costsReady || costsError) return
     setCosts(next)
+    const bad = [next.otherCharges, next.priceToQuote, ...Object.values(next.partsCost ?? {})].some((value) => nonNegativeError(String(value ?? '')))
+    if (bad) return
     if (moneyTimer.current) window.clearTimeout(moneyTimer.current)
     moneyTimer.current = window.setTimeout(() => {
       if (!formId) return
@@ -213,10 +215,10 @@ export function RfqEstimateSection({
           <div className="grid">
             <Field id="rfq-jsQuote" label="JS quote #" value={estimate.jsQuote} disabled={disabled} need={false} onChange={(value) => patchEstimate({ jsQuote: value })} />
             <Field id="rfq-fieldWo" label="Field WO #" value={estimate.fieldWo} disabled={disabled} need={false} onChange={(value) => patchEstimate({ fieldWo: value })} />
-            <Field id="rfq-hoursToSite" label="Hours to site" value={estimate.hoursToSite} disabled={disabled} onChange={(value) => patchEstimate({ hoursToSite: value, hoursToSiteTouched: true })} />
-            <Field id="rfq-milesToSite" label="Miles to site" value={estimate.milesToSite} disabled={disabled} onChange={(value) => patchEstimate({ milesToSite: value, milesToSiteTouched: true })} />
-            <Field id="rfq-runners" label="Runners (round trips)" value={estimate.runners} disabled={disabled} need={false} onChange={(value) => patchEstimate({ runners: value })} />
-            <Field id="rfq-training" label="Training hours per tech" value={estimate.trainingHoursPerTech} disabled={disabled} need={false} onChange={(value) => patchEstimate({ trainingHoursPerTech: value })} />
+            <Field id="rfq-hoursToSite" label="Hours to site" error={nonNegativeError(estimate.hoursToSite)} value={estimate.hoursToSite} disabled={disabled} onChange={(value) => patchEstimate({ hoursToSite: value, hoursToSiteTouched: true })} />
+            <Field id="rfq-milesToSite" label="Miles to site" error={nonNegativeError(estimate.milesToSite)} value={estimate.milesToSite} disabled={disabled} onChange={(value) => patchEstimate({ milesToSite: value, milesToSiteTouched: true })} />
+            <Field id="rfq-runners" label="Runners (round trips)" error={nonNegativeError(estimate.runners)} value={estimate.runners} disabled={disabled} need={false} onChange={(value) => patchEstimate({ runners: value })} />
+            <Field id="rfq-training" label="Training hours per tech" error={nonNegativeError(estimate.trainingHoursPerTech)} value={estimate.trainingHoursPerTech} disabled={disabled} need={false} onChange={(value) => patchEstimate({ trainingHoursPerTech: value })} />
             <Field id="rfq-partsOrder" label="Existing parts order" value={estimate.existingPartsOrder} disabled={disabled} need={false} onChange={(value) => patchEstimate({ existingPartsOrder: value })} />
             <Seg name="mobile" label="Mobile shop" value={estimate.mobileShop} options={['yes', 'no']} disabled={disabled} onChange={(value) => patchEstimate({ mobileShop: value as 'yes' | 'no' })} />
           </div>
@@ -239,12 +241,12 @@ export function RfqEstimateSection({
                 <div className="body">
                   <div className="grid">
                     <Field id={`trip-${index}-start`} label="Start date" type="date" value={trip.startDate} disabled={disabled} onChange={(value) => patchTrip(index, { startDate: value })} />
-                    <Field id={`trip-${index}-crew`} label="Crew" value={trip.crew} disabled={disabled} onChange={(value) => patchTrip(index, { crew: value })} />
-                    <Field id={`trip-${index}-hours`} label="Hours per day" value={trip.hoursPerDay} disabled={disabled} onChange={(value) => patchTrip(index, { hoursPerDay: value })} />
-                    <Field id={`trip-${index}-days`} label="Days" value={trip.days} disabled={disabled} onChange={(value) => patchTrip(index, { days: value })} />
-                    <Field id={`trip-${index}-super`} label="Supervisors" value={trip.supervisors} disabled={disabled} onChange={(value) => patchTrip(index, { supervisors: value })} />
-                    <Field id={`trip-${index}-stand`} label="Standby days" value={trip.standbyDays} disabled={disabled} need={false} onChange={(value) => patchTrip(index, { standbyDays: value })} />
-                    <Field id={`trip-${index}-flight`} label="Flight hours" value={trip.flightHours} disabled={disabled} need={false} onChange={(value) => patchTrip(index, { flightHours: value })} />
+                    <Field id={`trip-${index}-crew`} label="Crew" error={nonNegativeError(trip.crew)} value={trip.crew} disabled={disabled} onChange={(value) => patchTrip(index, { crew: value })} />
+                    <Field id={`trip-${index}-hours`} label="Hours per day" error={nonNegativeError(trip.hoursPerDay)} value={trip.hoursPerDay} disabled={disabled} onChange={(value) => patchTrip(index, { hoursPerDay: value })} />
+                    <Field id={`trip-${index}-days`} label="Days" error={nonNegativeError(trip.days)} value={trip.days} disabled={disabled} onChange={(value) => patchTrip(index, { days: value })} />
+                    <Field id={`trip-${index}-super`} label="Supervisors" error={nonNegativeError(trip.supervisors)} value={trip.supervisors} disabled={disabled} onChange={(value) => patchTrip(index, { supervisors: value })} />
+                    <Field id={`trip-${index}-stand`} label="Standby days" error={nonNegativeError(trip.standbyDays)} value={trip.standbyDays} disabled={disabled} need={false} onChange={(value) => patchTrip(index, { standbyDays: value })} />
+                    <Field id={`trip-${index}-flight`} label="Flight hours" error={nonNegativeError(trip.flightHours)} value={trip.flightHours} disabled={disabled} need={false} onChange={(value) => patchTrip(index, { flightHours: value })} />
                   </div>
                   <div className="grp">
                     <h3>Days</h3>
@@ -303,7 +305,7 @@ export function RfqEstimateSection({
                 {!standard && row.estimateAs === '' ? <p className="mut">No standard hours</p> : null}
                 <div className="grid">
                   {HOUR_FIELDS.map(([field, label]) => (
-                    <Field key={field} id={`${row.lineId}-${field}`} label={label} value={row.hours[field]} locked={row.lockedHours.includes(field)} disabled={disabled} onChange={(value) => {
+                    <Field key={field} id={`${row.lineId}-${field}`} label={label} error={nonNegativeError(row.hours[field])} value={row.hours[field]} locked={row.lockedHours.includes(field)} disabled={disabled} onChange={(value) => {
                       const valves = estimate.valves.map((item) => item.lineId === row.lineId ? { ...item, hours: { ...item.hours, [field]: value }, lockedHours: [...new Set([...item.lockedHours, field])] } : item)
                       patchEstimate({ valves })
                     }} />
@@ -313,7 +315,7 @@ export function RfqEstimateSection({
                   <Field id={`${row.lineId}-pn`} label="Tool P/N" need={false} value={row.toolPn} disabled={disabled} onChange={(value) => patchEstimate({ valves: estimate.valves.map((item) => item.lineId === row.lineId ? { ...item, toolPn: value } : item) })} />
                   {canReadCosts && !moneyHidden ? (
                     <>
-                      <Field id={`${row.lineId}-cost`} label="Parts cost" need={false} value={costs?.partsCost[row.lineId] ?? ''} disabled={moneyLocked} onChange={(value) => queueMoney({ ...(costs ?? emptyCostDoc()), partsCost: { ...(costs?.partsCost ?? {}), [row.lineId]: value } })} />
+                      <Field id={`${row.lineId}-cost`} label="Parts cost" need={false} error={nonNegativeError(costs?.partsCost[row.lineId] ?? '')} value={costs?.partsCost[row.lineId] ?? ''} disabled={moneyLocked} onChange={(value) => queueMoney({ ...(costs ?? emptyCostDoc()), partsCost: { ...(costs?.partsCost ?? {}), [row.lineId]: value } })} />
                       <p className="mut">Parts sell {priced.result.partsSell[index] ? Math.round(priced.result.partsSell[index]) : '—'}</p>
                     </>
                   ) : null}
@@ -327,13 +329,20 @@ export function RfqEstimateSection({
       <aside className="side">
         <section className="card">
           <h2>Hours</h2>
-          <p>Field {priced.result.fieldValveHours} · Shop {priced.result.shopValveHours} · Total {priced.result.totalHours}</p>
+          {(() => {
+            const labor = laborBalance(priced.result)
+            return (
+              <>
+                <p>Required labor {labor.required}</p>
+                <p>Scheduled crew hours {labor.scheduled}</p>
+                <p>{labor.shortBy > 0 ? `Short by ${labor.shortBy}` : `Extra ${labor.extra}`}</p>
+                <p>Setup allowance {labor.setupAllowance}</p>
+              </>
+            )
+          })()}
+          <p className="mut">Field {priced.result.fieldValveHours} · Shop {priced.result.shopValveHours}</p>
           <p className="mut">Techs {priced.result.techReg} / {priced.result.techOT} / {priced.result.techDT}</p>
           <p className="mut">Supervisors {priced.result.superReg} / {priced.result.superOT} / {priced.result.superDT}</p>
-          <p className={priced.result.setupHours <= 0 ? 'banner bad' : 'mut'} style={priced.result.setupHours <= 0 ? undefined : {}}>
-            Setup hours {priced.result.setupHours}
-            {priced.result.tripCount > 0 && priced.result.setupHours <= 0 ? ` The trips are short by ${Math.abs(priced.result.setupHours)} hours.` : ''}
-          </p>
           {priced.result.tripCount === 0 && priced.result.fieldValveHours > 0 ? (
             <p>{priced.result.fieldValveHours} hours of take-apart, assembly and field work are not in this price, same as the Excel RFQ.</p>
           ) : null}
@@ -357,8 +366,8 @@ export function RfqEstimateSection({
             {showLines ? priced.price.lines.map((line) => (
               <p key={line.key}>{RATE_LABELS[line.key]} · {line.quantity} × {line.rate ?? '—'} = {Math.round(line.amount)}</p>
             )) : null}
-            <Field id="rfq-other" label="Other charges" need={false} value={costs?.otherCharges ?? ''} disabled={moneyLocked} onChange={(value) => queueMoney({ ...(costs ?? emptyCostDoc()), otherCharges: value })} />
-            <Field id="rfq-price" label="Price to quote" need={false} value={costs?.priceLocked ? costs.priceToQuote : priced.suggested == null ? '' : String(priced.suggested)} disabled={moneyLocked} onChange={(value) => queueMoney({ ...(costs ?? emptyCostDoc()), priceToQuote: value, priceLocked: true })} />
+            <Field id="rfq-other" label="Other charges" need={false} error={nonNegativeError(costs?.otherCharges ?? '')} value={costs?.otherCharges ?? ''} disabled={moneyLocked} onChange={(value) => queueMoney({ ...(costs ?? emptyCostDoc()), otherCharges: value })} />
+            <Field id="rfq-price" label="Price to quote" need={false} error={nonNegativeError(costs?.priceToQuote ?? '')} value={costs?.priceLocked ? costs.priceToQuote : priced.suggested == null ? '' : String(priced.suggested)} disabled={moneyLocked} onChange={(value) => queueMoney({ ...(costs ?? emptyCostDoc()), priceToQuote: value, priceLocked: true })} />
             {split ? <p className="mut">By valve {split.perItem.join(', ')}. Rounding {quote! - split.perItemTotal}.</p> : null}
             <h3>Vendors</h3>
             {(costs?.vendors ?? []).map((vendor, index) => (

@@ -10,7 +10,7 @@ function row(patch: Partial<RfqReportRow>): RfqReportRow {
     created_by_user_id: null, created_by_name: 'Alex', created_at: '2026-12-01T00:00:00.000Z',
     submitted_at: '2026-12-10T00:00:00.000Z', done_at: null, done_by_name: null, quote_due: '2026-12-20', valve_count: 1,
     part_line_count: 0, valves: [], captured_at: null, received_at: '2026-12-15T12:00:00.000Z',
-    sync_delay_minutes: null, files_expected: 3, files_received: 1, files_missing: 2, emailed_at: null,
+    sync_delay_minutes: null, files_expected: 3, files_received: 1, files_missing: 2, emailed_at: null, opportunity: null,
     price_to_quote: null, updated_at: '2026-12-15T12:00:00.000Z', updated_by_name: 'Alex',
     ...patch,
   }

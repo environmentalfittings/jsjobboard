@@ -16,6 +16,22 @@ export function createSaveLane() {
   }
 }
 
+/** Part and quote quantities. Empty is allowed until the line has other details. */
+export function quantityError(value: string, required = false): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) return required ? 'Enter a whole number, 1 or more.' : null
+  if (!/^[1-9]\d*$/.test(trimmed)) return 'Enter a whole number, 1 or more.'
+  return null
+}
+
+/** Hours, rates, costs, prices, and miles. Empty is allowed. */
+export function nonNegativeError(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) return 'Enter a number, 0 or more.'
+  return null
+}
+
 export function parseSetupNumber(text: string): { value: number | null; error: string | null } {
   const trimmed = text.trim()
   if (!trimmed) return { value: null, error: null }

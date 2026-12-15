@@ -42,13 +42,14 @@ type FieldProps = {
   type?: string
   readOnly?: boolean
   placeholder?: string
+  error?: string | null
 }
 
 export function Field({
-  id, label, value, onChange, help, locked, bad, options, textarea, disabled, need = true, wide, type = 'text', readOnly, placeholder,
+  id, label, value, onChange, help, locked, bad, options, textarea, disabled, need = true, wide, type = 'text', readOnly, placeholder, error,
 }: FieldProps) {
   const blank = need && !value.trim()
-  const className = `f${wide ? ' wide' : ''}${blank ? ' need' : ''}${locked && value.trim() ? ' chg' : ''}${bad ? ' bad' : ''}`
+  const className = `f${wide ? ' wide' : ''}${blank ? ' need' : ''}${locked && value.trim() ? ' chg' : ''}${bad || error ? ' bad' : ''}`
   const choices = options ? withCurrentOption(options, value) : undefined
   return (
     <label className={className} htmlFor={id}>
@@ -63,6 +64,7 @@ export function Field({
       ) : (
         <input id={id} type={type} value={value} disabled={disabled} readOnly={readOnly} placeholder={placeholder} onChange={(event) => onChange?.(event.target.value)} />
       )}
+      {error ? <small className="err">{error}</small> : null}
     </label>
   )
 }

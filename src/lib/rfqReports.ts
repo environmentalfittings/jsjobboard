@@ -37,12 +37,13 @@ export type RfqReportRow = {
   files_received: number
   files_missing: number
   emailed_at: string | null
+  opportunity: string | null
   price_to_quote: number | null
   updated_at: string
   updated_by_name: string | null
 }
 
-export type DashboardTile = 'open' | 'drafts' | 'due-soon' | 'overdue' | 'done-month' | 'files-waiting' | 'field-today'
+export type DashboardTile = 'open' | 'due-soon' | 'overdue' | 'done-month' | 'files-waiting' | 'field-today' | 'drafts-due'
 export type FileSyncStatus = 'synced' | 'waiting' | 'late'
 export type AgingBucket = '0-2' | '3-7' | '8-14' | '15+'
 
@@ -114,14 +115,14 @@ export function rowsForTile(rows: RfqReportRow[], tile: DashboardTile, now = new
   const soon = new Date(now.getTime() + 3 * DAY).toISOString().slice(0, 10)
   return rows.filter((row) => {
     if (tile === 'open') return row.status === 'submitted'
-    if (tile === 'drafts') return row.status === 'draft'
     if (tile === 'due-soon') {
-      return row.status !== 'done' && !!row.quote_due && row.quote_due >= today && row.quote_due <= soon
+      return row.status === 'submitted' && !!row.quote_due && row.quote_due >= today && row.quote_due <= soon
     }
-    if (tile === 'overdue') return row.status !== 'done' && !!row.quote_due && row.quote_due < today
+    if (tile === 'overdue') return row.status === 'submitted' && !!row.quote_due && row.quote_due < today
     if (tile === 'done-month') return row.status === 'done' && !!row.done_at && sameMonth(row.done_at, now)
-    if (tile === 'files-waiting') return row.source === 'field' && row.files_missing > 0
-    return row.source === 'field' && !!row.received_at && dayKey(row.received_at) === today
+    if (tile === 'files-waiting') return row.status !== 'draft' && row.source === 'field' && row.files_missing > 0
+    if (tile === 'drafts-due') return row.status === 'draft' && !!row.quote_due
+    return row.status !== 'draft' && row.source === 'field' && !!row.received_at && dayKey(row.received_at) === today
   })
 }
 
@@ -129,7 +130,7 @@ export function fieldSyncRows(rows: RfqReportRow[], now = new Date()): RfqReport
   const cutoff = now.getTime() - 14 * DAY
   const rank = { late: 0, waiting: 1, synced: 2 }
   return rows
-    .filter((row) => row.source === 'field' && row.received_at && new Date(row.received_at).getTime() >= cutoff)
+    .filter((row) => row.status !== 'draft' && row.source === 'field' && row.received_at && new Date(row.received_at).getTime() >= cutoff)
     .slice()
     .sort((a, b) => rank[fileSyncStatus(a, now)] - rank[fileSyncStatus(b, now)] || (b.received_at ?? '').localeCompare(a.received_at ?? ''))
 }
@@ -163,16 +164,19 @@ export type ActivityItem = {
   at: string
   customer: string
   inquiry: string
+  opportunity: string
 }
 
 export function recentActivity(rows: RfqReportRow[]): ActivityItem[] {
   const events: ActivityItem[] = []
   for (const row of rows) {
+    if (row.status === 'draft') continue
     const shared = {
       id: row.id,
       rfqNumber: row.rfq_number || 'Draft',
       customer: row.customer || 'No customer yet',
       inquiry: inquirySummary(row),
+      opportunity: row.opportunity || '',
     }
     if (row.created_at) events.push({ ...shared, kind: 'Created', who: row.created_by_name || '—', at: row.created_at })
     if (row.submitted_at) events.push({ ...shared, kind: 'Submitted', who: row.submitted_by_name || '—', at: row.submitted_at })
@@ -221,6 +225,7 @@ export function applyReportFilters(rows: RfqReportRow[], filters: ReportFilters)
     if (filters.rep && (row.rep || '') !== filters.rep) return false
     if (filters.customer && (row.customer || '') !== filters.customer) return false
     if (filters.source && (row.source || 'job_board') !== filters.source) return false
+    if (!filters.status && row.status === 'draft') return false
     if (filters.status && row.status !== filters.status) return false
     if (filters.jobType && (row.job_type || '') !== filters.jobType) return false
     return true
@@ -327,6 +332,7 @@ function asRows(data: unknown[]): RfqReportRow[] {
       files_received: asNumber(row.files_received),
       files_missing: asNumber(row.files_missing),
       emailed_at: row.emailed_at == null ? null : String(row.emailed_at),
+      opportunity: row.opportunity == null ? null : String(row.opportunity),
       price_to_quote: row.price_to_quote == null || row.price_to_quote === '' ? null : asNumber(row.price_to_quote),
       updated_at: String(row.updated_at ?? ''),
       updated_by_name: row.updated_by_name == null ? null : String(row.updated_by_name),

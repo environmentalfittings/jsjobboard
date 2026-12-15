@@ -131,7 +131,7 @@ export const RFQ_SCREENING = ['NONE', 'Drug', 'Background', 'Drug+Background', '
 export const RFQ_PREVISIT = ['NONE', 'Walkdown', 'Online Training', 'See Notes', 'N/A']
 export const RFQ_SPECIAL_EQUIPMENT = [
   'None', 'Air Comp', 'Forklift', 'Generator', 'Lull', 'Profiler', 'Scissor Lift',
-  'Test Stand', 'Toches (hotwork)', 'Torches (cutting)', 'Welder', 'N/A',
+  'Test Stand', 'Torches (hotwork)', 'Torches (cutting)', 'Welder', 'N/A',
 ]
 export const RFQ_SYSTEMS = [
   'BFP', 'Boiler Drains & Vents', 'Cooling Tower', 'CRH Steam', 'CT', 'Fuel Gas', 'HP FW',
@@ -265,7 +265,7 @@ export async function loadSalesFormPage(input: {
     query = query.gte(stamp, `${new Date().getFullYear()}-01-01`)
   }
   const term = input.search.trim().replace(/[%_,]/g, ' ')
-  if (term) query = query.ilike('search_text', `%${term}%`)
+  if (term) query = query.or(`search_text.ilike.%${term}%,payload->>opportunityTitle.ilike.%${term}%`)
   const { data, error, count } = await query
     .order(input.view === 'submitted' ? 'submitted_at' : 'updated_at', { ascending: false })
     .range(input.offset, input.offset + input.limit - 1)

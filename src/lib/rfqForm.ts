@@ -1,5 +1,6 @@
-import { laborKey } from './rfqEstimate'
-import { applyAutomaticValues, newLineId, type RfqActuatorLine, type RfqEstimate, type RfqHourFields, type RfqPartLine, type RfqPayload, type RfqQuoteValve, type RfqTrip, type RfqValveEstimate, type RfqValveLine } from './rfqShared'
+import { calculateEstimate, laborBalance, laborKey, type Trip } from './rfqEstimate'
+import { nonNegativeError, quantityError } from './rfqSave'
+import { applyAutomaticValues, jobFieldApplies, newLineId, PARTS_JOB_TYPES, REPAIR_JOB_TYPES, type RfqActuatorLine, type RfqEstimate, type RfqHourFields, type RfqPartLine, type RfqPayload, type RfqQuoteValve, type RfqTrip, type RfqValveEstimate, type RfqValveLine } from './rfqShared'
 import {
   emptyActuatorLine,
   emptyPartLine,
@@ -20,7 +21,7 @@ export const RFQ_HELP = {
   siteRole: 'Customer is the normal choice. Choose JS only if we are hiring or supplying it.',
   partsBy: 'JS = we provide all required parts. Cust = customer has spares. Notes = explain below.',
   calibrations: 'Calibrate = check stroke and run autocal. Tune w/ I&C = stay for in-depth calibration and startup. Customer = do not touch positioners.',
-  qty: 'Use 0 if the line is there only for information.',
+  qty: 'Whole number, 1 or more.',
 } as const
 
 const ADDRESS_KEYS = [
@@ -318,10 +319,28 @@ export function partsRequestWarning(payload: RfqPayload): boolean {
   })
 }
 
-export function shippingWarning(payload: RfqPayload): boolean {
-  const site = payload.siteName.trim()
-  const customer = payload.customerName.trim()
-  return Boolean(site && customer && site.toLowerCase() !== customer.toLowerCase())
+export type AddressParts = { street: string; city: string; state: string; zip: string }
+
+function addressComplete(address: AddressParts): boolean {
+  return Boolean(address.street.trim() && address.city.trim() && address.state.trim() && address.zip.trim())
+}
+
+function addressStarted(address: AddressParts): boolean {
+  return Boolean(address.street.trim() || address.city.trim() || address.state.trim() || address.zip.trim())
+}
+
+function addressKey(address: AddressParts): string {
+  return [address.street, address.city, address.state, address.zip].map((part) => part.trim().toLowerCase()).join('|')
+}
+
+/** Both addresses filled and different, or one of them started but incomplete. */
+export function shipToNotice(bill: AddressParts, ship: AddressParts, sameAsBilling = false): 'different' | 'incomplete' | null {
+  if (sameAsBilling) return null
+  const billOk = addressComplete(bill)
+  const shipOk = addressComplete(ship)
+  if (billOk && shipOk) return addressKey(bill) === addressKey(ship) ? null : 'different'
+  if (!addressStarted(bill) && !addressStarted(ship)) return null
+  return 'incomplete'
 }
 
 const JOB_LABELS: Array<[keyof RfqPayload, string]> = [
@@ -356,17 +375,131 @@ const JOB_LABELS: Array<[keyof RfqPayload, string]> = [
 ]
 
 export function jobBlanks(payload: RfqPayload): Array<{ id: string; label: string }> {
-  return JOB_LABELS.filter(([key]) => !String(payload[key] ?? '').trim()).map(([key, label]) => ({
+  return JOB_LABELS.filter(([key]) => jobFieldApplies(payload.jobType, key) && !String(payload[key] ?? '').trim()).map(([key, label]) => ({
     id: `rfq-${key}`,
     label,
   }))
 }
 
+function partLineFilled(line: { plantId?: string; qty?: string; oem?: string; description?: string; details?: string; oemPartNumber?: string; type?: string; size?: string; sizeModel?: string }): boolean {
+  return [line.plantId, line.qty, line.oem, line.description, line.details, line.oemPartNumber, line.type, line.size, line.sizeModel].some((value) => (value ?? '').trim())
+}
+
+export function countPartLines(payload: RfqPayload): number {
+  return [...payload.quoteValves, ...payload.actuators, ...payload.parts].filter(partLineFilled).length
+}
+
+export function countLabel(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
+export function rfqListSummary(payload: RfqPayload): string {
+  const job = payload.jobType.trim()
+  if ((PARTS_JOB_TYPES as readonly string[]).includes(job)) {
+    return `${job} - ${countLabel(countPartLines(payload), 'part line', 'part lines')}`
+  }
+  const valves = payload.valves.filter((line) => !isValveBlank(line)).length
+  const label = countLabel(valves, 'valve', 'valves')
+  return job ? `${job} - ${label}` : label
+}
+
 export function submitBlockers(payload: RfqPayload): string[] {
   const missing: string[] = []
+  const job = payload.jobType.trim()
   if (!payload.customerName.trim()) missing.push('Customer')
-  if (!payload.jobType.trim()) missing.push('Job type')
+  if (!job) missing.push('Job type')
+  if (!payload.requiredQuoteDate.trim()) missing.push('Required quote date')
+  if ((PARTS_JOB_TYPES as readonly string[]).includes(job) && countPartLines(payload) === 0) missing.push('At least one part line')
+  if ((REPAIR_JOB_TYPES as readonly string[]).includes(job) && !payload.valves.some((line) => !isValveBlank(line))) missing.push('At least one valve')
   return missing
+}
+
+function pushNumber(errors: string[], value: string | undefined, label: string) {
+  const problem = nonNegativeError(value ?? '')
+  if (problem) errors.push(`${label}: ${problem}`)
+}
+
+export function rfqValueErrors(payload: RfqPayload): string[] {
+  const errors: string[] = []
+  const safety = safetyHoursError(payload.safetyHours)
+  if (jobFieldApplies(payload.jobType, 'safetyHours') && safety) errors.push(safety)
+  if (jobFieldApplies(payload.jobType, 'firstDay')) pushNumber(errors, payload.hoursToSite, 'Hours to site')
+  pushNumber(errors, payload.milesToSite, 'Miles to site')
+  const checkQty = (value: string, label: string, line: Parameters<typeof partLineFilled>[0]) => {
+    const problem = quantityError(value, partLineFilled({ ...line, qty: '' }))
+    if (problem) errors.push(`${label}: ${problem}`)
+  }
+  payload.quoteValves.forEach((line, index) => checkQty(line.qty, `Quote valve ${index + 1} quantity`, line))
+  payload.actuators.forEach((line, index) => checkQty(line.qty, `Actuator ${index + 1} quantity`, line))
+  payload.parts.forEach((line, index) => checkQty(line.qty, `Part ${index + 1} quantity`, line))
+  const estimate = payload.estimate
+  if (estimate) {
+    pushNumber(errors, estimate.hoursToSite, 'Hours to site')
+    pushNumber(errors, estimate.milesToSite, 'Miles to site')
+    pushNumber(errors, estimate.runners, 'Runners')
+    pushNumber(errors, estimate.trainingHoursPerTech, 'Training hours')
+    estimate.trips.forEach((trip, index) => {
+      pushNumber(errors, trip.crew, `Trip ${index + 1} crew`)
+      pushNumber(errors, trip.hoursPerDay, `Trip ${index + 1} hours per day`)
+      pushNumber(errors, trip.days, `Trip ${index + 1} days`)
+      pushNumber(errors, trip.supervisors, `Trip ${index + 1} supervisors`)
+      pushNumber(errors, trip.standbyDays, `Trip ${index + 1} standby days`)
+      pushNumber(errors, trip.flightHours, `Trip ${index + 1} flight hours`)
+    })
+    estimate.valves.forEach((row) => {
+      for (const [field, value] of Object.entries(row.hours)) pushNumber(errors, value, field)
+    })
+  }
+  return errors
+}
+
+export function crewShortHours(payload: RfqPayload): number {
+  const estimate = payload.estimate
+  if (!estimate || estimate.trips.length === 0) return 0
+  const num = (value: string) => {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : 0
+  }
+  const trips: Trip[] = estimate.trips.map((trip) => {
+    const days = Math.min(28, Math.max(0, Math.round(num(trip.days))))
+    const dayOverrides: Trip['dayOverrides'] = {}
+    for (let index = 0; index < days; index += 1) {
+      const flag = trip.dayFlags[index] ?? ''
+      const adjust = num(trip.dayAdjust[index] ?? '')
+      if (flag || adjust) dayOverrides[index] = { flag, adjust }
+    }
+    return {
+      startDate: trip.startDate,
+      crew: num(trip.crew),
+      hoursPerDay: num(trip.hoursPerDay),
+      days,
+      supervisors: num(trip.supervisors),
+      standbyDays: num(trip.standbyDays),
+      dayOverrides,
+    }
+  })
+  const result = calculateEstimate({
+    trips,
+    hoursToSite: num(estimate.hoursToSite),
+    milesToSite: num(estimate.milesToSite),
+    runners: num(estimate.runners),
+    trainingHoursPerTech: num(estimate.trainingHoursPerTech),
+    mobileShop: estimate.mobileShop === 'yes',
+    siteShopAvailable: payload.machining === 'Site Shop Available',
+    valves: estimate.valves.map((row) => ({
+      hours: {
+        disassemble: num(row.hours.disassemble),
+        machine: num(row.hours.machine),
+        shopRepair: num(row.hours.shopRepair),
+        fieldRepair: num(row.hours.fieldRepair),
+        assemble: num(row.hours.assemble),
+        actuator: num(row.hours.actuator),
+      },
+      partsCost: 0,
+    })),
+    partsMargin: 0,
+  })
+  return laborBalance(result).shortBy
 }
 
 export function parseValvePaste(text: string): RfqValveLine[] {

@@ -7,12 +7,12 @@ import {
 
 const TILES: Array<{ id: DashboardTile; label: string }> = [
   { id: 'open', label: 'Submitted, not done' },
-  { id: 'drafts', label: 'Drafts' },
   { id: 'due-soon', label: 'Quote due in 3 days' },
   { id: 'overdue', label: 'Overdue' },
   { id: 'done-month', label: 'Done this month' },
   { id: 'files-waiting', label: 'Field RFQs waiting on files' },
   { id: 'field-today', label: 'Field RFQs received today' },
+  { id: 'drafts-due', label: 'Drafts with a due date' },
 ]
 
 const SYNC_LABEL = { synced: 'Synced', waiting: 'Waiting on files', late: 'Files late' }
@@ -63,6 +63,7 @@ export function SalesDashboard({ rows, onOpen }: { rows: RfqReportRow[]; onOpen:
         {openQuotes.length === 0 ? <p className="mut">No submitted RFQs waiting on a quote.</p> : openQuotes.map((row) => (
           <Link key={row.id} className="act" to={`/resources/sales/rfq/${row.id}/job`}>
             <strong>{row.rfq_number || 'Draft'}</strong>
+            {row.opportunity ? <span>{row.opportunity}</span> : null}
             <span>{row.customer || 'No customer yet'}</span>
             <span>{inquirySummary(row)}</span>
             <span className="mut">{row.quote_due ? `Due ${row.quote_due}` : 'No due date'}{row.rep ? ` · ${row.rep}` : ''}</span>
@@ -98,6 +99,7 @@ export function SalesDashboard({ rows, onOpen }: { rows: RfqReportRow[]; onOpen:
         {activity.length === 0 ? <p className="mut">Nothing yet.</p> : activity.map((item) => (
           <Link key={`${item.id}-${item.kind}-${item.at}`} className="act" to={`/resources/sales/rfq/${item.id}/job`}>
             <strong>{item.rfqNumber}</strong>
+            {item.opportunity ? <span>{item.opportunity}</span> : null}
             <span>{item.customer}</span>
             <span>{item.inquiry}</span>
             <span className="mut">{item.kind} by {item.who} · {formatWhen(item.at)}</span>

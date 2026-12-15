@@ -7,7 +7,7 @@ import {
   type ReportFilters, type RfqReportRow,
 } from '../../lib/rfqReports'
 
-const REPORTS = ['RFQ log', 'Pipeline aging', 'Turnaround', 'By customer', 'Valves quoted', 'Field sync log'] as const
+const REPORTS = ['RFQ log', 'Pipeline aging', 'Turnaround', 'By customer', 'Valves requested', 'Field sync log'] as const
 type ReportName = typeof REPORTS[number]
 
 function download(name: string, csv: string) {
@@ -57,7 +57,7 @@ export function SalesReports({ rows }: { rows: RfqReportRow[] }) {
         <label className="f"><span>Rep</span><select value={filters.rep} onChange={(event) => set('rep', event.target.value)}><option value="">Any</option>{choices(rows, 'rep').map((item) => <option key={item}>{item}</option>)}</select></label>
         <label className="f"><span>Customer</span><select value={filters.customer} onChange={(event) => set('customer', event.target.value)}><option value="">Any</option>{choices(rows, 'customer').map((item) => <option key={item}>{item}</option>)}</select></label>
         <label className="f"><span>Source</span><select value={filters.source} onChange={(event) => set('source', event.target.value)}><option value="">Any</option><option value="job_board">Job board</option><option value="field">Field</option></select></label>
-        <label className="f"><span>Status</span><select value={filters.status} onChange={(event) => set('status', event.target.value)}><option value="">Any</option><option value="draft">Draft</option><option value="submitted">Submitted</option><option value="done">Done</option></select></label>
+        <label className="f"><span>Status</span><select value={filters.status} onChange={(event) => set('status', event.target.value)}><option value="">Submitted and done</option><option value="draft">Draft</option><option value="submitted">Submitted</option><option value="done">Done</option></select></label>
         <label className="f"><span>Job type</span><select value={filters.jobType} onChange={(event) => set('jobType', event.target.value)}><option value="">Any</option>{choices(rows, 'job_type').map((item) => <option key={item}>{item}</option>)}</select></label>
       </div>
       <div className="filters">
@@ -96,9 +96,9 @@ function buildTable(report: ReportName, rows: RfqReportRow[]) {
   if (report === 'Pipeline aging') {
     const groups = pipelineGroups(rows)
     const lines = (['0-2', '3-7', '8-14', '15+'] as const).flatMap((bucket) => groups[bucket].map((row) => [
-      bucket, row.rfq_number, row.customer, row.rep, row.submitted_at ? formatWhen(row.submitted_at) : '',
+      bucket, row.rfq_number, row.opportunity, row.customer, row.rep, row.submitted_at ? formatWhen(row.submitted_at) : '',
     ]))
-    return table(['Days', 'RFQ', 'Customer', 'Rep', 'Submitted'], lines)
+    return table(['Days', 'RFQ', 'Opportunity', 'Customer', 'Rep', 'Submitted'], lines)
   }
   if (report === 'Turnaround') {
     const lines = [
@@ -110,7 +110,7 @@ function buildTable(report: ReportName, rows: RfqReportRow[]) {
   if (report === 'By customer') {
     return table(['Customer', 'RFQs', 'Valves', 'Quoted'], customerSummary(rows).map((row) => [row.customer, row.rfqs, row.valves, money(row.quoted)]))
   }
-  if (report === 'Valves quoted') {
+  if (report === 'Valves requested') {
     return table(['Type', 'Size', 'Class', 'Count'], valvesQuoted(rows).map((row) => [row.type, row.size, row.valveClass, row.count]))
   }
   if (report === 'Field sync log') {
@@ -121,9 +121,9 @@ function buildTable(report: ReportName, rows: RfqReportRow[]) {
     )
   }
   return table(
-    ['RFQ', 'Status', 'Source', 'Customer', 'Site', 'Rep', 'Job type', 'Submitted by', 'Created', 'Submitted', 'Done', 'Quote due', 'Valves', 'Part lines', 'Captured', 'Received', 'Delay min', 'Files expected', 'Files received', 'Files missing', 'Emailed', 'Price', 'Updated', 'Updated by'],
+    ['RFQ', 'Opportunity', 'Status', 'Source', 'Customer', 'Site', 'Rep', 'Job type', 'Submitted by', 'Created', 'Submitted', 'Done', 'Quote due', 'Valves', 'Part lines', 'Captured', 'Received', 'Delay min', 'Files expected', 'Files received', 'Files missing', 'Emailed', 'Price', 'Updated', 'Updated by'],
     rows.map((row) => [
-      row.rfq_number, row.status, row.source, row.customer, row.site, row.rep, row.job_type, row.submitted_by_name,
+      row.rfq_number, row.opportunity, row.status, row.source, row.customer, row.site, row.rep, row.job_type, row.submitted_by_name,
       row.created_at ? formatWhen(row.created_at) : '', row.submitted_at ? formatWhen(row.submitted_at) : '',
       row.done_at ? formatWhen(row.done_at) : '', row.quote_due, row.valve_count, row.part_line_count,
       row.captured_at ? formatWhen(row.captured_at) : '', row.received_at ? formatWhen(row.received_at) : '',

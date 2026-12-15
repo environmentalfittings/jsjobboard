@@ -109,6 +109,26 @@ export function calculateEstimate(input: EstimateInput) {
   }
 }
 
+/** Hours the trips must cover, the hours the crew is scheduled, and the leftover setup time. */
+export function laborBalance(est: Pick<Estimate, 'fieldValveHours' | 'trainingHours' | 'travelEachWay' | 'fieldLoading'>): {
+  required: number
+  scheduled: number
+  shortBy: number
+  extra: number
+  setupAllowance: number
+} {
+  const required = est.fieldValveHours + est.trainingHours + est.travelEachWay * 2
+  const scheduled = est.fieldLoading
+  const gap = scheduled - required
+  return {
+    required,
+    scheduled,
+    shortBy: gap < 0 ? Math.abs(gap) : 0,
+    extra: gap > 0 ? gap : 0,
+    setupAllowance: Math.max(0, gap),
+  }
+}
+
 export type Estimate = ReturnType<typeof calculateEstimate>
 export type RateKey =
   | 'tech_reg' | 'tech_ot' | 'tech_dt' | 'super_reg' | 'super_ot' | 'super_dt'
