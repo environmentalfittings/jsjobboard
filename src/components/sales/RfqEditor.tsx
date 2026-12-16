@@ -9,8 +9,8 @@ import { contactChoices, customerByName, loadSalesCustomers, siteChoices, type S
 import {
   ADDRESS_LOCK_KEYS, RFQ_HELP, VALVE_CAP, addPastedValves, copyValveLine,
   copyValvesOntoRfq, crewShortHours, fillFromServiceValve, formatWhen, isValveBlank, jobBlanks, markTagPhotos,
-  normalizeRfqPayload, parseValvePaste, partsRequestWarning, refillContact, refillCustomer, refillSite,
-  rfqListSummary, rfqValueErrors, safetyHoursError, setActuatorField, setPartField, setPayloadField, setQuoteField, shipToNotice,
+  normalizeRfqPayload, parseValvePaste, partsRequestCount, partsRequestNote, refillContact, refillCustomer, refillSite,
+  rfqListSummary, rfqValueErrors, safetyHoursError, setActuatorField, setPartField, setPayloadField, setQuoteField, shipToNote, shipToNotice,
   submitBlockers, unlockAddress,
   valveBlankCount, valveSummary,
 } from '../../lib/rfqForm'
@@ -401,10 +401,17 @@ export function SalesRfqPage() {
 
   const customer = customerByName(customers, payload.customerName)
   const bill = customer?.details
-  const addressNotice = shipToNotice(
-    { street: bill?.bill_street ?? '', city: bill?.bill_city ?? '', state: bill?.bill_state ?? '', zip: bill?.bill_zip ?? '' },
+  const addressNote = customer ? shipToNote(shipToNotice(
+    {
+      street: bill?.ship_street || bill?.bill_street || '',
+      city: bill?.ship_city || bill?.bill_city || '',
+      state: bill?.ship_state || bill?.bill_state || '',
+      zip: bill?.ship_zip || bill?.bill_zip || '',
+    },
     { street: payload.street, city: payload.city, state: payload.state, zip: payload.zip },
-  )
+  )) : null
+  const partCount = partsRequestCount(payload)
+  const partsNote = partsRequestNote(partCount)
   const sites = customer ? siteChoices(customer) : []
   const contacts = customer ? contactChoices(customer) : []
   const visibleValves = payload.valves
@@ -445,7 +452,7 @@ export function SalesRfqPage() {
         <nav className="tabs" aria-label="RFQ sections">
           {NAV_SECTIONS.map((item) => (
             <a key={item} className={section === item ? 'on' : ''} href={formId ? `/resources/sales/rfq/${formId}/${item}` : `/resources/sales/rfq/new/${item}`} onClick={(event) => { event.preventDefault(); goto(item) }}>
-              {item === 'files' ? `Files${fileCount ? ` ${fileCount}` : ''}` : item[0].toUpperCase() + item.slice(1)}
+              {item === 'files' ? `Files${fileCount ? ` ${fileCount}` : ''}` : item === 'parts' ? `Parts${partCount ? ` ${partCount}` : ''}` : item[0].toUpperCase() + item.slice(1)}
             </a>
           ))}
         </nav>
@@ -463,17 +470,15 @@ export function SalesRfqPage() {
         ) : null}
         {conflict ? <p className="banner bad">Someone else changed this RFQ. <button type="button" className="btn" onClick={() => window.location.reload()}>Reload</button></p> : null}
         {error ? <p className="banner bad">{error}</p> : null}
-        {notice ? <p className="banner">{notice}</p> : null}
+        {notice ? <p className="banner info">{notice}</p> : null}
         {restoreOffer ? (
           <p className="banner">Unsaved changes from this browser: <button type="button" className="btn" onClick={keepBrowserDraft}>Keep them</button> <button type="button" className="btn" onClick={discardBrowserDraft}>Discard</button></p>
         ) : null}
-        {partsRequestWarning(payload) ? <p className="banner">Parts request also</p> : null}
-        {addressNotice === 'different' ? <p className="banner">Shipping address is different</p> : null}
-        {addressNotice === 'incomplete' ? <p className="banner">Address incomplete</p> : null}
 
         {section === 'job' ? (
           <div className="layout">
             <div className="main">
+              {partsNote ? <p className="note">{partsNote}</p> : null}
               <Card title="Customer">
                 <div className="grid">
                   <Combo id="rfq-customerName" label="Customer" help={undefined} value={payload.customerName} options={listedCustomers.map((item) => item.name)} disabled={disabled} locked={(payload.locked ?? []).includes('customerName')} onChange={chooseCustomer} />
@@ -481,7 +486,10 @@ export function SalesRfqPage() {
                   <Combo id="rfq-contactName" label="Contact" value={payload.contactName} options={contacts.map((item) => item.name)} disabled={disabled} locked={(payload.locked ?? []).includes('contactName')} onChange={chooseContact} />
                   <Field id="rfq-accountManager" label="Account manager" value={payload.accountManager} disabled={disabled} locked={(payload.locked ?? []).includes('accountManager')} onChange={(value) => setField('accountManager', value)} />
                 </div>
-                <button type="button" className="btn" onClick={() => setAddressOpen((value) => !value)}>{addressOpen ? 'Hide address' : 'Edit address'}</button>
+                <div className="row">
+                  <button type="button" className="btn" onClick={() => setAddressOpen((value) => !value)}>{addressOpen ? 'Hide address' : 'Edit address'}</button>
+                  {addressNote ? <p className="note">{addressNote}</p> : null}
+                </div>
                 {addressOpen ? (
                   <div className="grid">
                     <Field id="rfq-street" label="Street" wide value={payload.street} disabled={disabled} locked={(payload.locked ?? []).includes('street')} onChange={(value) => setField('street', value)} />
@@ -611,7 +619,10 @@ export function SalesRfqPage() {
           <FilesSection files={files} payload={payload} formId={formId} disabled={disabled} actorName={access.actorName} actorUserId={access.userId} canManage={access.isAdmin || access.isManager} onChange={setFiles} onNeedSave={async () => (await persist(status === 'draft' ? 'draft' : undefined)) ? formIdRef.current : null} onTag={(plantId) => setPayload((current) => markTagPhotos(current, plantId))} />
         ) : null}
         {section === 'estimate' ? (
-          <RfqEstimateSection payload={payload} setPayload={setPayload} formId={formId} canReadCosts={access.canReadCosts} actorName={access.actorName} disabled={disabled} status={status} />
+          <>
+            {partsNote ? <p className="note">{partsNote}</p> : null}
+            <RfqEstimateSection payload={payload} setPayload={setPayload} formId={formId} canReadCosts={access.canReadCosts} actorName={access.actorName} disabled={disabled} status={status} />
+          </>
         ) : null}
         {section === 'send' ? (
           <section className="card">

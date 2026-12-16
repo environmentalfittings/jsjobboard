@@ -311,36 +311,80 @@ export function safetyHoursError(value: string): string | null {
   return null
 }
 
-export function partsRequestWarning(payload: RfqPayload): boolean {
+export function partsRequestCount(payload: RfqPayload): number {
   const lines = [...payload.quoteValves, ...payload.actuators, ...payload.parts]
-  return lines.some((line) => {
+  return lines.filter((line) => {
     const qty = line.qty.trim()
     return qty !== '' && qty !== '0'
-  })
+  }).length
+}
+
+/** Grey note for Job and Estimate. Null when this RFQ has no parts request. */
+export function partsRequestNote(count: number): string | null {
+  if (count <= 0) return null
+  return `Includes a parts request (${countLabel(count, 'line', 'lines')})`
 }
 
 export type AddressParts = { street: string; city: string; state: string; zip: string }
 
+const ADDRESS_LABELS: Array<[keyof AddressParts, string]> = [
+  ['street', 'Street'],
+  ['city', 'City'],
+  ['state', 'State'],
+  ['zip', 'ZIP'],
+]
+
 function addressComplete(address: AddressParts): boolean {
-  return Boolean(address.street.trim() && address.city.trim() && address.state.trim() && address.zip.trim())
+  return ADDRESS_LABELS.every(([key]) => address[key].trim())
 }
 
 function addressStarted(address: AddressParts): boolean {
-  return Boolean(address.street.trim() || address.city.trim() || address.state.trim() || address.zip.trim())
+  return ADDRESS_LABELS.some(([key]) => address[key].trim())
 }
 
 function addressKey(address: AddressParts): string {
-  return [address.street, address.city, address.state, address.zip].map((part) => part.trim().toLowerCase()).join('|')
+  return ADDRESS_LABELS.map(([key]) => address[key].trim().toLowerCase()).join('|')
 }
 
-/** Both addresses filled and different, or one of them started but incomplete. */
-export function shipToNotice(bill: AddressParts, ship: AddressParts, sameAsBilling = false): 'different' | 'incomplete' | null {
-  if (sameAsBilling) return null
+export function missingAddressParts(address: AddressParts): string[] {
+  return ADDRESS_LABELS.filter(([key]) => !address[key].trim()).map(([, label]) => label)
+}
+
+export type ShipToNotice =
+  | { kind: 'none' }
+  | { kind: 'missing'; missing: string[] }
+  | { kind: 'different' }
+
+/**
+ * none: neither address has been started.
+ * missing: the ship-to (or the billing address, when it is the ship-to) is started and still short a piece.
+ * different: both addresses are complete and they do not match.
+ * null: nothing to say (same address, or the address on file is present and the ship-to was left blank).
+ */
+export function shipToNotice(bill: AddressParts, ship: AddressParts, sameAsBilling = false): ShipToNotice | null {
+  const shipAddress = sameAsBilling ? bill : ship
   const billOk = addressComplete(bill)
-  const shipOk = addressComplete(ship)
-  if (billOk && shipOk) return addressKey(bill) === addressKey(ship) ? null : 'different'
-  if (!addressStarted(bill) && !addressStarted(ship)) return null
-  return 'incomplete'
+  const shipOk = addressComplete(shipAddress)
+  if (billOk && shipOk) {
+    if (sameAsBilling || addressKey(bill) === addressKey(shipAddress)) return null
+    return { kind: 'different' }
+  }
+  if (addressStarted(shipAddress)) {
+    const missing = missingAddressParts(shipAddress)
+    if (missing.length) return { kind: 'missing', missing }
+    return null
+  }
+  if (!addressStarted(bill)) return { kind: 'none' }
+  return null
+}
+
+export const NO_ADDRESS_ON_FILE = 'No address on file for this customer. Add one with Edit address.'
+
+export function shipToNote(notice: ShipToNotice | null, emptyText = NO_ADDRESS_ON_FILE): string | null {
+  if (!notice) return null
+  if (notice.kind === 'none') return emptyText
+  if (notice.kind === 'missing') return `Ship-to address is missing: ${notice.missing.join(', ')}`
+  return 'Shipping address is different'
 }
 
 const JOB_LABELS: Array<[keyof RfqPayload, string]> = [

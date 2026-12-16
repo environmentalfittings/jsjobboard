@@ -6,7 +6,7 @@ import { customerByName, emptyCustomerDetails, findCustomerIdByName, insertCusto
 import { useEmployees } from '../../hooks/useEmployees'
 import { useCustomerCompany } from '../../hooks/useCustomerCompany'
 import { listLegacyCertificates, signedFileUrl, uploadCustomerCertificate } from '../../lib/rfqFiles'
-import { formatWhen, shipToNotice } from '../../lib/rfqForm'
+import { formatWhen, shipToNote, shipToNotice } from '../../lib/rfqForm'
 import {
   BILLING_METHODS, PAYMENT_METHODS, PAYMENT_TERMS, TAX_STATUSES, US_STATES,
   buildNewCustomerPrintHtml, emptyNewCustomerPayload, loadSalesForm, newCustomerTitle,
@@ -159,11 +159,11 @@ export function SalesCustomerPage() {
   }
 
   const ship = payload.shipSameAsBilling
-  const shipNotice = shipToNotice(
+  const shipNote = shipToNote(shipToNotice(
     { street: payload.billingAddress, city: payload.billingCity, state: payload.billingState, zip: payload.billingZip },
     { street: payload.shipAddress, city: payload.shipCity, state: payload.shipState, zip: payload.shipZip },
     payload.shipSameAsBilling,
-  )
+  ), 'No address on file for this customer.')
   return (
     <div className="rfq">
       <div className="main" style={{ maxWidth: 900, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -231,8 +231,7 @@ export function SalesCustomerPage() {
         </section>
         <section className="card">
           <h2>Ship to</h2>
-          {shipNotice === 'different' ? <p className="banner">Shipping address is different</p> : null}
-          {shipNotice === 'incomplete' ? <p className="banner">Address incomplete</p> : null}
+          {shipNote ? <p className="note">{shipNote}</p> : null}
           <label className="row"><input type="checkbox" checked={payload.shipSameAsBilling} disabled={disabled} onChange={(event) => setField('shipSameAsBilling', event.target.checked)} /> Same as the billing address</label>
           {ship ? null : (
             <div className="grid">

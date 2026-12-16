@@ -84,6 +84,8 @@
 .rfq .grp { display: flex; flex-direction: column; gap: 14px; padding-top: 18px; border-top: 1px solid #e9ebef; }
 .rfq .banner { padding: 12px 14px; border-radius: 10px; background: #ffedc2; color: #714400; }
 .rfq .banner.bad { background: #fee2e2; color: #991b1b; }
+.rfq .banner.info { background: #e8eaee; color: #3c4350; }
+.rfq .note { margin: 0; color: var(--rfq-muted); font-size: 14px; font-weight: 500; }
 .rfq .help { position: relative; display: inline-flex; }
 .rfq .help > button { width: 22px; height: 22px; border-radius: 99px; border: 1px solid var(--rfq-field); background: #fff; font-size: 12px; font-weight: 700; cursor: pointer; }
 .rfq .help p { position: absolute; z-index: 5; left: 0; top: 28px; width: min(280px, 70vw); padding: 10px 12px; background: var(--rfq-navy); color: #fff; border-radius: 8px; font-size: 13px; font-weight: 500; }

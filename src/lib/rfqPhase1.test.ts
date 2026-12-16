@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jobBlanks, rfqListSummary, rfqValueErrors, shipToNotice, submitBlockers } from './rfqForm'
+import { jobBlanks, partsRequestCount, partsRequestNote, rfqListSummary, rfqValueErrors, shipToNote, shipToNotice, submitBlockers } from './rfqForm'
 import { applyReportFilters, EMPTY_REPORT_FILTERS, rowsForTile, type RfqReportRow } from './rfqReports'
 import { nonNegativeError, quantityError } from './rfqSave'
 import { emptyPartLine, emptyRfqPayload, emptyValveLine } from './salesForms'
@@ -93,11 +93,21 @@ describe('list wording and ship-to', () => {
     expect(rfqListSummary({ ...emptyRfqPayload(), jobType: 'Shop Repair', valves: [{ ...emptyValveLine(), plantId: 'XV-1' }] })).toBe('Shop Repair - 1 valve')
   })
 
-  it('warns about a different ship-to only when both addresses are complete', () => {
+  it('names a missing ship-to piece and a different complete address', () => {
     const bill = { street: '1 Main', city: 'Tulsa', state: 'OK', zip: '74101' }
-    expect(shipToNotice(bill, { street: '', city: '', state: '', zip: '' })).toBe('incomplete')
-    expect(shipToNotice(bill, { street: '9 Dock', city: 'Tulsa', state: 'OK', zip: '74102' })).toBe('different')
+    const empty = { street: '', city: '', state: '', zip: '' }
+    expect(shipToNotice(bill, empty)).toBeNull()
+    expect(shipToNotice(empty, empty)).toEqual({ kind: 'none' })
+    expect(shipToNote(shipToNotice(empty, empty))).toBe('No address on file for this customer. Add one with Edit address.')
+    expect(shipToNotice(empty, { street: '9 Dock', city: '', state: 'OK', zip: '' })).toEqual({ kind: 'missing', missing: ['City', 'ZIP'] })
+    expect(shipToNote(shipToNotice(empty, { street: '9 Dock', city: '', state: 'OK', zip: '' }))).toBe('Ship-to address is missing: City, ZIP')
+    expect(shipToNotice(bill, { street: '9 Dock', city: 'Tulsa', state: 'OK', zip: '74102' })).toEqual({ kind: 'different' })
+    expect(shipToNote({ kind: 'different' })).toBe('Shipping address is different')
     expect(shipToNotice(bill, bill)).toBeNull()
-    expect(shipToNotice({ street: '', city: '', state: '', zip: '' }, { street: '', city: '', state: '', zip: '' })).toBeNull()
+    expect(shipToNotice(empty, empty, true)).toEqual({ kind: 'none' })
+    expect(partsRequestNote(0)).toBeNull()
+    expect(partsRequestNote(1)).toBe('Includes a parts request (1 line)')
+    expect(partsRequestNote(2)).toBe('Includes a parts request (2 lines)')
+    expect(partsRequestCount({ ...emptyRfqPayload(), parts: [{ ...emptyPartLine(), qty: '2' }, { ...emptyPartLine(), qty: '0' }, { ...emptyPartLine(), description: 'Seat' }] })).toBe(1)
   })
 })
