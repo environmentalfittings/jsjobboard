@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Field, SalesBackLink } from './rfqUi'
 import { useSalesAccess } from '../../lib/salesAccess'
 import { useEmployees } from '../../hooks/useEmployees'
+import { useCustomerCompany } from '../../hooks/useCustomerCompany'
 import { deleteValveAsset, emptyAsset, loadCustomerAssets, saveValveAsset, type ValveAsset } from '../../lib/rfqAssets'
-import { emptyCustomerDetails, loadSalesCustomers, saveCustomerDetails, type CustomerDetails, type SalesCustomer } from '../../lib/rfqCustomers'
+import { addCompanyToCustomer, emptyCustomerDetails, findCustomerIdByName, insertCustomer, loadSalesCustomers, saveCustomerCompanies, saveCustomerDetails, type CustomerDetails, type SalesCustomer } from '../../lib/rfqCustomers'
 import { RFQ_LIST_CATEGORIES, addLookupRow, deleteLookupRow, loadLookupCategory, saveLookupRows, type LookupRow } from '../../lib/rfqLookups'
 import { deleteLaborStandard, loadLaborStandards, loadRfqSettings, nextNumberIsFree, saveLaborStandard, saveRfqSetting, type LaborStandard, type RfqSetting } from '../../lib/rfqSettings'
 import { readRfqWorkbook, parseAssetSheet } from '../../lib/rfqWorkbook'
 import { customerByName } from '../../lib/rfqCustomers'
-import { insertCustomer } from '../../lib/rfqCustomers'
+import { companyTagLabel, filterCustomersForCompany, planCustomerImport, type CompanyRef } from '../../lib/customerCompanies'
 import { closeCustomerMatch, numberAsTyped, parseSetupNumber } from '../../lib/rfqSave'
 import '../../styles/rfq.css'
 
@@ -17,6 +18,7 @@ const TABS = ['Hours and rates', 'Customers', 'Customer valves', 'Dropdown lists
 export function SalesSetupPage() {
   const access = useSalesAccess()
   const { employees } = useEmployees()
+  const company = useCustomerCompany()
   const [tab, setTab] = useState<(typeof TABS)[number]>('Hours and rates')
   const [settings, setSettings] = useState<RfqSetting[]>([])
   const [standards, setStandards] = useState<LaborStandard[]>([])
@@ -24,6 +26,11 @@ export function SalesSetupPage() {
   const [error, setError] = useState<string | null>(null)
   const locked = !access.canEditSetup
   const recordLocked = !access.canEditSalesRecords
+  const columnReady = customers.length === 0 || customers.every((row) => row.organizationIds != null)
+  const listedCustomers = useMemo(
+    () => filterCustomersForCompany(customers, company.companyId, { columnReady, includeUnassigned: false }),
+    [columnReady, company.companyId, customers],
+  )
 
   useEffect(() => {
     void loadRfqSettings().then((result) => { setSettings(result.rows); if (result.error) setError(result.error) })
@@ -46,14 +53,17 @@ export function SalesSetupPage() {
         {error ? <p className="banner bad">{error}</p> : null}
         {locked && tab !== 'Customers' && tab !== 'Customer valves' ? <p className="banner">You can look. Only an admin can change this.</p> : null}
         {tab === 'Hours and rates' ? <HoursAndRates standards={standards} settings={settings} locked={locked} actor={access.actorName} onStandards={setStandards} onSettings={setSettings} onError={setError} /> : null}
-        {tab === 'Customers' ? <CustomerSetup customers={customers} locked={recordLocked} actor={access.actorName} onError={setError} onSaved={() => {
+        {tab === 'Customers' ? <CustomerSetup customers={customers} columnReady={columnReady} companies={company.companies} companyId={company.companyId} memberCompanyIds={company.memberCompanyIds} isSuperAdmin={company.isSuperAdmin} locked={recordLocked} canEditCompanies={access.canEditSetup} actor={access.actorName} onError={setError} onSaved={() => {
           const reps = new Map(employees.map((employee) => [employee.id, employee.full_name]))
           void loadSalesCustomers(reps).then((result) => setCustomers(result.customers))
         }} /> : null}
-        {tab === 'Customer valves' ? <ValveSetup customers={customers} locked={recordLocked} actor={access.actorName} onError={setError} /> : null}
+        {tab === 'Customer valves' ? <ValveSetup customers={listedCustomers} locked={recordLocked} actor={access.actorName} onError={setError} /> : null}
         {tab === 'Dropdown lists' ? <ListSetup locked={locked} onError={setError} /> : null}
         {tab === 'Numbers and email' ? <NumberSetup settings={settings} locked={locked} actor={access.actorName} onSaved={setSettings} onError={setError} /> : null}
-        {tab === 'Import workbook' ? <ImportSetup locked={locked} actor={access.actorName} customers={customers} onError={setError} /> : null}
+        {tab === 'Import workbook' ? <ImportSetup locked={locked} actor={access.actorName} customers={customers} companies={company.companies} companyId={company.companyId} companyName={company.companyName} companySlug={company.companySlug} onError={setError} onSaved={() => {
+          const reps = new Map(employees.map((employee) => [employee.id, employee.full_name]))
+          void loadSalesCustomers(reps).then((result) => setCustomers(result.customers))
+        }} /> : null}
       </div>
     </div>
   )
@@ -156,13 +166,40 @@ function HoursAndRates(props: {
   )
 }
 
-function CustomerSetup(props: { customers: SalesCustomer[]; locked: boolean; actor: string; onSaved: () => void; onError: (message: string | null) => void }) {
+function CustomerSetup(props: {
+  customers: SalesCustomer[]
+  columnReady: boolean
+  companies: CompanyRef[]
+  companyId: string | null
+  memberCompanyIds: string[]
+  isSuperAdmin: boolean
+  locked: boolean
+  canEditCompanies: boolean
+  actor: string
+  onSaved: () => void
+  onError: (message: string | null) => void
+}) {
   const [query, setQuery] = useState('')
+  const [companyFilter, setCompanyFilter] = useState(props.companyId ?? '')
+  const [needsCompany, setNeedsCompany] = useState(false)
+  const [selected, setSelected] = useState<number[]>([])
+  const [bulkIds, setBulkIds] = useState<string[]>([])
+  const [editingCompanies, setEditingCompanies] = useState<number | null>(null)
+  const [draftCompanies, setDraftCompanies] = useState<string[]>([])
   const [current, setCurrent] = useState<SalesCustomer | null>(null)
   const [details, setDetails] = useState<CustomerDetails | null>(null)
   const [hoursText, setHoursText] = useState('')
   const [milesText, setMilesText] = useState('')
-  const shown = props.customers.filter((row) => row.name.toLowerCase().includes(query.trim().toLowerCase())).slice(0, 30)
+  useEffect(() => {
+    if (props.companyId) setCompanyFilter(props.companyId)
+  }, [props.companyId])
+  const assignable = props.isSuperAdmin ? props.companies.map((company) => company.id) : props.memberCompanyIds
+  const shown = props.customers.filter((row) => {
+    if (query.trim() && !row.name.toLowerCase().includes(query.trim().toLowerCase())) return false
+    if (!props.columnReady) return true
+    if (needsCompany) return (row.organizationIds ?? []).length === 0
+    return filterCustomersForCompany([row], companyFilter || null, { columnReady: true, includeUnassigned: false }).length === 1
+  })
   function open(row: SalesCustomer) {
     const next = row.details ?? emptyCustomerDetails(row.id)
     setCurrent(row)
@@ -170,11 +207,105 @@ function CustomerSetup(props: { customers: SalesCustomer[]; locked: boolean; act
     setHoursText(numberAsTyped(next.hours_to_site))
     setMilesText(numberAsTyped(next.miles_to_site))
   }
+  function placeLabel(row: SalesCustomer) {
+    const city = row.details?.bill_city || row.details?.ship_city || ''
+    const state = row.details?.bill_state || row.details?.ship_state || ''
+    return [city, state].filter(Boolean).join(', ')
+  }
+  async function saveCompanies(row: SalesCustomer, checked: string[]) {
+    const kept = (row.organizationIds ?? []).filter((id) => !assignable.includes(id))
+    const error = await saveCustomerCompanies(row.id, [...new Set([...kept, ...checked])])
+    props.onError(error)
+    if (!error) {
+      setEditingCompanies(null)
+      props.onSaved()
+    }
+  }
   return (
     <section className="card">
       <h2>Customers</h2>
-      <label className="f"><span>Search</span><input value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-      {shown.map((row) => <button key={row.id} type="button" className="pick" onClick={() => open(row)}><strong>{row.name}</strong><span className="mut">{row.details?.updated_by_name}</span></button>)}
+      <div className="filters">
+        <label className="f"><span>Search</span><input value={query} onChange={(event) => setQuery(event.target.value)} /></label>
+        <label className="f"><span>Company</span>
+          <select value={companyFilter} onChange={(event) => { setNeedsCompany(false); setCompanyFilter(event.target.value) }}>
+            <option value="">All companies I can see</option>
+            {props.companies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        {props.isSuperAdmin ? <label className="row"><input type="checkbox" checked={needsCompany} onChange={(event) => setNeedsCompany(event.target.checked)} /> Needs a company</label> : null}
+      </div>
+      {props.canEditCompanies && selected.length ? (
+        <div className="row">
+          {props.companies.map((item) => (
+            <label key={item.id} className="row">
+              <input
+                type="checkbox"
+                disabled={!assignable.includes(item.id)}
+                checked={bulkIds.includes(item.id)}
+                onChange={(event) => setBulkIds((currentIds) => event.target.checked ? [...currentIds, item.id] : currentIds.filter((id) => id !== item.id))}
+              />
+              {item.name}
+            </label>
+          ))}
+          <button type="button" className="btn" disabled={!assignable.length} onClick={() => setBulkIds(assignable.slice())}>All</button>
+          <button type="button" className="btn p" disabled={!bulkIds.length} onClick={() => void (async () => {
+            for (const row of props.customers.filter((item) => selected.includes(item.id))) {
+              const error = await saveCustomerCompanies(row.id, [...new Set([...(row.organizationIds ?? []), ...bulkIds])])
+              if (error) { props.onError(error); return }
+            }
+            setSelected([])
+            setBulkIds([])
+            props.onError(null)
+            props.onSaved()
+          })()}>Tag selected</button>
+        </div>
+      ) : null}
+      <table className="cust">
+        <thead>
+          <tr>
+            <th></th>
+            <th>Name</th>
+            <th>Companies</th>
+            <th>City, State</th>
+            <th>Salesperson</th>
+            <th>Hours</th>
+            <th>Miles</th>
+            <th>Last changed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((row) => (
+            <tr key={row.id}>
+              <td>{props.canEditCompanies ? <input type="checkbox" aria-label={`Select ${row.name}`} checked={selected.includes(row.id)} onChange={(event) => setSelected((currentIds) => event.target.checked ? [...currentIds, row.id] : currentIds.filter((id) => id !== row.id))} /> : null}</td>
+              <td><button type="button" className="link" onClick={() => open(row)}>{row.name}</button></td>
+              <td>
+                {editingCompanies === row.id ? (
+                  <span className="row">
+                    {props.companies.map((item) => (
+                      <label key={item.id} className="row">
+                        <input type="checkbox" disabled={!assignable.includes(item.id)} checked={draftCompanies.includes(item.id)} onChange={(event) => setDraftCompanies((currentIds) => event.target.checked ? [...currentIds, item.id] : currentIds.filter((id) => id !== item.id))} />
+                        {item.name}
+                      </label>
+                    ))}
+                    <button type="button" className="btn" disabled={!assignable.length} onClick={() => setDraftCompanies(assignable.slice())}>All</button>
+                    <button type="button" className="btn p" onClick={() => void saveCompanies(row, draftCompanies)}>Save</button>
+                  </span>
+                ) : (
+                  <span className="row">
+                    <span className="mut">{companyTagLabel(row.organizationIds, props.companies) || '—'}</span>
+                    {props.canEditCompanies ? <button type="button" className="btn" onClick={() => { setEditingCompanies(row.id); setDraftCompanies(row.organizationIds ?? []) }}>Companies</button> : null}
+                  </span>
+                )}
+              </td>
+              <td>{placeLabel(row) || '—'}</td>
+              <td>{row.salesRepName || row.details?.salesperson || '—'}</td>
+              <td>{row.details?.hours_to_site ?? '—'}</td>
+              <td>{row.details?.miles_to_site ?? '—'}</td>
+              <td className="mut">{[row.details?.updated_by_name, row.details?.updated_at ? row.details.updated_at.slice(0, 16).replace('T', ' ') : ''].filter(Boolean).join(' · ') || '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
       {current && details ? (
         <div className="grid">
           <Field id="bill" label="Bill street" value={details.bill_street} disabled={props.locked} onChange={(value) => setDetails({ ...details, bill_street: value })} />
@@ -387,7 +518,17 @@ function NumberSetup(props: { settings: RfqSetting[]; locked: boolean; actor: st
   )
 }
 
-function ImportSetup(props: { locked: boolean; actor: string; customers: SalesCustomer[]; onError: (message: string | null) => void }) {
+function ImportSetup(props: {
+  locked: boolean
+  actor: string
+  customers: SalesCustomer[]
+  companies: CompanyRef[]
+  companyId: string | null
+  companyName: string | null
+  companySlug: string | null
+  onError: (message: string | null) => void
+  onSaved: () => void
+}) {
   const [summary, setSummary] = useState('')
   const [laborKeys, setLaborKeys] = useState<string[]>([])
   const [replaceKeys, setReplaceKeys] = useState<Record<string, boolean>>({})
@@ -396,16 +537,32 @@ function ImportSetup(props: { locked: boolean; actor: string; customers: SalesCu
   const [file, setFile] = useState<File | null>(null)
   const [nameQuery, setNameQuery] = useState('')
   const [progress, setProgress] = useState('')
+  const [importCompanyId, setImportCompanyId] = useState(props.companyId ?? '')
+  const [companyTouched, setCompanyTouched] = useState(false)
+  useEffect(() => {
+    if (!companyTouched && props.companyId) setImportCompanyId(props.companyId)
+  }, [companyTouched, props.companyId])
+  const importCompany = props.companies.find((item) => item.id === importCompanyId) ?? null
   const visibleNames = newNames.filter((name) => name.toLowerCase().includes(nameQuery.trim().toLowerCase()))
+  const workbookOptions = {
+    companyName: importCompany?.name ?? (importCompanyId === props.companyId ? props.companyName : ''),
+    companySlug: importCompany?.slug ?? (importCompanyId === props.companyId ? props.companySlug : ''),
+  }
   return (
     <section className="card">
       <h2>Import workbook</h2>
-      <p className="mut">Reads the J-S workbook in this browser. Nothing is uploaded as a file. A second import skips rows an admin has changed unless you tick them.</p>
+      <p className="mut">Reads the workbook in this browser. Nothing is uploaded as a file. A second import skips rows an admin has changed unless you tick them. A customer name that already exists gets this company added.</p>
+      <label className="f"><span>Company for these customers</span>
+        <select value={importCompanyId} disabled={props.locked} onChange={(event) => { setCompanyTouched(true); setImportCompanyId(event.target.value) }}>
+          <option value="">Choose</option>
+          {props.companies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
       <input type="file" accept=".xlsm,.xlsx" disabled={props.locked} onChange={(event) => {
         const picked = event.target.files?.[0]
         if (!picked) return
         setFile(picked)
-        void readRfqWorkbook(picked).then(async (result) => {
+        void readRfqWorkbook(picked, workbookOptions).then(async (result) => {
           if (result.error) { props.onError(result.error); return }
           const existing = await loadLaborStandards()
           const edited = new Set(existing.rows.filter((row) => row.admin_edited).map((row) => row.labor_key))
@@ -437,7 +594,8 @@ function ImportSetup(props: { locked: boolean; actor: string; customers: SalesCu
       ) : null}
       <button type="button" className="btn p" disabled={props.locked || !file} onClick={() => void (async () => {
         if (!file) return
-        const result = await readRfqWorkbook(file)
+        if (props.companies.length && !importCompanyId) { props.onError('Choose the company these customers belong to.'); return }
+        const result = await readRfqWorkbook(file, workbookOptions)
         if (result.error) { props.onError(result.error); return }
         const existing = await loadLaborStandards()
         const byKey = new Map(existing.rows.map((row) => [row.labor_key, row]))
@@ -468,10 +626,20 @@ function ImportSetup(props: { locked: boolean; actor: string; customers: SalesCu
         let customerOk = 0
         let customerFailed = 0
         for (const row of result.customers) {
+          const known = props.customers.map((item) => ({ id: item.id, name: item.name, organizationIds: item.organizationIds }))
+          const plan = planCustomerImport(known, row.name, importCompanyId)
           let match = customerByName(props.customers, row.name)
+          const existingId = match?.id ?? await findCustomerIdByName(row.name) ?? (plan.action === 'add-company' ? plan.id : null)
+          if (existingId && importCompanyId) {
+            const tagged = await addCompanyToCustomer(existingId, importCompanyId, match?.organizationIds)
+            if (tagged) { customerFailed += 1; props.onError(tagged); continue }
+          }
+          if (!match && existingId) {
+            match = { id: existingId, name: row.name, sales_rep_employee_id: null, organizationIds: plan.action === 'add-company' ? plan.organizationIds : [importCompanyId], salesRepName: '', details: null, aliasNames: [] }
+          }
           if (!match && chosen[row.name]) {
-            const created = await insertCustomer(row.name, null)
-            if (created.id) match = { id: created.id, name: row.name, sales_rep_employee_id: null, salesRepName: '', details: null, aliasNames: [] }
+            const created = await insertCustomer(row.name, null, importCompanyId || null)
+            if (created.id) match = { id: created.id, name: row.name, sales_rep_employee_id: null, organizationIds: importCompanyId ? [importCompanyId] : null, salesRepName: '', details: null, aliasNames: [] }
             else { customerFailed += 1; continue }
           }
           if (!match) continue
@@ -504,6 +672,7 @@ function ImportSetup(props: { locked: boolean; actor: string; customers: SalesCu
         }
         setProgress('')
         setSummary(`${laborOk} hour rows saved, ${laborFailed} failed. ${customerOk} customers saved, ${customerFailed} failed.`)
+        props.onSaved()
       })()}>Import</button>
     </section>
   )

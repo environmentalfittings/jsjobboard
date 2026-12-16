@@ -18,6 +18,8 @@ import {
   type LookupCategory,
 } from '../constants/lookupCategories'
 import { useEmployees } from '../hooks/useEmployees'
+import { useCustomerCompany } from '../hooks/useCustomerCompany'
+import { companyTagLabel, filterCustomersForCompany } from '../lib/customerCompanies'
 import {
   formatCustomerUsageSummary,
   loadCustomerRecordUsageByName,
@@ -119,6 +121,7 @@ export function AdminListsPage() {
   const { role } = useAuth()
   const canWrite = canWriteShop(role)
   const { employees } = useEmployees()
+  const customerCompany = useCustomerCompany()
   const [searchParams, setSearchParams] = useSearchParams()
   const [unlocked, setUnlocked] = useState(() => role === 'viewer')
   const [pinDraft, setPinDraft] = useState('')
@@ -185,6 +188,7 @@ export function AdminListsPage() {
     () => new Map(),
   )
   const [salesRepColumnMissing, setSalesRepColumnMissing] = useState(false)
+  const [organizationIdsColumnReady, setOrganizationIdsColumnReady] = useState(false)
   const [newCustomerName, setNewCustomerName] = useState('')
   const [editingCustomerId, setEditingCustomerId] = useState<number | null>(null)
   const [customerDraft, setCustomerDraft] = useState('')
@@ -313,6 +317,7 @@ export function AdminListsPage() {
     ])
     setCustomersLoading(false)
     setSalesRepColumnMissing(customersResult.salesRepColumnMissing)
+    setOrganizationIdsColumnReady(customersResult.organizationIdsColumnReady)
     if (customersResult.error) {
       showToast('Could not load customers')
       setCustomers([])
@@ -671,7 +676,12 @@ export function AdminListsPage() {
       return
     }
     setSavingCustomer(true)
-    const { error } = await supabase.from('customers').insert({ name: n })
+    const body: { name: string; organization_ids?: string[] } = { name: n }
+    if (customerCompany.companyId) body.organization_ids = [customerCompany.companyId]
+    let { error } = await supabase.from('customers').insert(body)
+    if (error && customerCompany.companyId && /organization_ids/i.test(error.message)) {
+      ;({ error } = await supabase.from('customers').insert({ name: n }))
+    }
     setSavingCustomer(false)
     if (error) {
       if (error.code === '23505' || error.message.includes('duplicate')) {
@@ -750,6 +760,13 @@ export function AdminListsPage() {
     setSelectedCustomerIds(new Set())
     setMergeKeepId(null)
   }
+
+  const shownCustomers = useMemo(
+    () => filterCustomersForCompany(customers, customerCompany.loading ? null : customerCompany.companyId, {
+      columnReady: organizationIdsColumnReady,
+    }),
+    [customerCompany.companyId, customerCompany.loading, customers, organizationIdsColumnReady],
+  )
 
   const selectedCustomers = useMemo(
     () => customers.filter((row) => selectedCustomerIds.has(row.id)),
@@ -1755,7 +1772,7 @@ export function AdminListsPage() {
                 </div>
               ) : null}
               <ul className="admin-list-rows">
-                {customers.map((c) => {
+                {shownCustomers.map((c) => {
                   const usage = usageForCustomerName(customerUsageByName, c.name)
                   const usageLabel = formatCustomerUsageSummary(usage)
                   const hasRecords = usage.total > 0
@@ -1801,6 +1818,11 @@ export function AdminListsPage() {
                         </label>
                         <div className="admin-customer-name-block">
                           <span className="admin-list-value">{c.name}</span>
+                          {organizationIdsColumnReady ? (
+                            <span className="admin-customer-record-badge" title="Companies">
+                              {companyTagLabel(c.organizationIds, customerCompany.companies)}
+                            </span>
+                          ) : null}
                           <span
                             className={`admin-customer-record-badge${hasRecords ? ' has-records' : ' is-zero'}`}
                             title={usageLabel}

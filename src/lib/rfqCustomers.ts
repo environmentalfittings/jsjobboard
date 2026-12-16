@@ -188,10 +188,52 @@ export async function saveCustomerDetails(details: CustomerDetails, actorName: s
   return saveRefusal(data, error)
 }
 
-export async function insertCustomer(name: string, salesRepEmployeeId: string | null): Promise<{ id: number | null; error: string | null }> {
-  const body: { name: string; sales_rep_employee_id?: string | null } = { name }
+export async function insertCustomer(
+  name: string,
+  salesRepEmployeeId: string | null,
+  organizationId?: string | null,
+): Promise<{ id: number | null; error: string | null }> {
+  const body: { name: string; sales_rep_employee_id?: string | null; organization_ids?: string[] } = { name }
   if (salesRepEmployeeId) body.sales_rep_employee_id = salesRepEmployeeId
-  const { data, error } = await supabase.from('customers').insert(body).select('id').single()
-  if (error) return { id: null, error: error.message }
-  return { id: Number((data as { id: number }).id), error: null }
+  if (organizationId) body.organization_ids = [organizationId]
+  let result = await supabase.from('customers').insert(body).select('id').single()
+  if (result.error && organizationId && /organization_ids/i.test(result.error.message)) {
+    delete body.organization_ids
+    result = await supabase.from('customers').insert(body).select('id').single()
+  }
+  if (result.error) return { id: null, error: result.error.message }
+  return { id: Number((result.data as { id: number }).id), error: null }
+}
+
+export async function findCustomerIdByName(name: string): Promise<number | null> {
+  const { data, error } = await supabase.rpc('customer_id_by_name', { p_name: name })
+  if (error || data == null || data === '') return null
+  const id = Number(data)
+  return Number.isFinite(id) && id > 0 ? id : null
+}
+
+export async function addCompanyToCustomer(
+  customerId: number,
+  organizationId: string,
+  currentIds?: string[] | null,
+): Promise<string | null> {
+  const { error } = await supabase.rpc('customer_add_company', {
+    p_customer_id: customerId,
+    p_organization_id: organizationId,
+  })
+  if (!error) return null
+  if (!/customer_add_company|schema cache|does not exist|could not find/i.test(error.message)) return error.message
+  if (currentIds == null) return null
+  const next = currentIds.includes(organizationId) ? currentIds : [...currentIds, organizationId]
+  const update = await supabase.from('customers').update({ organization_ids: next }).eq('id', customerId)
+  if (!update.error) return null
+  if (/organization_ids/i.test(update.error.message)) return null
+  return update.error.message
+}
+
+export async function saveCustomerCompanies(customerId: number, organizationIds: string[]): Promise<string | null> {
+  const { error } = await supabase.from('customers').update({ organization_ids: organizationIds }).eq('id', customerId)
+  if (!error) return null
+  if (/organization_ids/i.test(error.message)) return 'Run the customer companies SQL in Supabase, then try again.'
+  return error.message
 }

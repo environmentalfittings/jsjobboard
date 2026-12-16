@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useSalesAccess } from '../../lib/salesAccess'
 import { useEmployees } from '../../hooks/useEmployees'
+import { useCustomerCompany } from '../../hooks/useCustomerCompany'
+import { filterCustomersForCompany, sharedCompanyNote } from '../../lib/customerCompanies'
 import { saveNewAssetsFromRfq, findCustomerValves, type FoundValve } from '../../lib/rfqAssets'
 import { contactChoices, customerByName, loadSalesCustomers, siteChoices, type SalesCustomer } from '../../lib/rfqCustomers'
 import {
@@ -47,6 +49,7 @@ export function SalesRfqPage() {
   const navigate = useNavigate()
   const access = useSalesAccess()
   const { employees } = useEmployees()
+  const customerCompany = useCustomerCompany()
   const section = (SECTIONS.includes(params.section as Section) ? params.section : 'job') as Section
   const routeId = params.id ? Number(params.id) : null
   const [payload, setPayloadState] = useState<RfqPayload>(() => (routeId ? emptyRfqPayload(access.actorName) : readNewDraft() ?? emptyRfqPayload(access.actorName)))
@@ -91,7 +94,11 @@ export function SalesRfqPage() {
   const routeIdRef = useRef(routeId)
   const sectionRef = useRef(section)
   const accessRef = useRef(access)
-  const customersRef = useRef(customers)
+  const listedCustomers = useMemo(() => {
+    const columnReady = customers.length > 0 && customers.every((row) => row.organizationIds != null)
+    return filterCustomersForCompany(customers, customerCompany.loading ? null : customerCompany.companyId, { columnReady })
+  }, [customerCompany.companyId, customerCompany.loading, customers])
+  const customersRef = useRef(listedCustomers)
   const conflictRef = useRef(false)
   const lane = useRef(createSaveLane())
   payloadRef.current = payload
@@ -100,7 +107,7 @@ export function SalesRfqPage() {
   routeIdRef.current = routeId
   sectionRef.current = section
   accessRef.current = access
-  customersRef.current = customers
+  customersRef.current = listedCustomers
   conflictRef.current = conflict
   const disabled = !access.canFill
 
@@ -325,7 +332,7 @@ export function SalesRfqPage() {
   }
 
   function chooseCustomer(name: string) {
-    const known = customers.map((item) => item.name)
+    const known = listedCustomers.map((item) => item.name)
     const locked = ADDRESS_LOCK_KEYS.some((key) => (payload.locked ?? []).includes(key))
     let base = payload
     if (customerPickNeedsConfirm(name, payload.customerName, known, locked)) {
@@ -421,6 +428,7 @@ export function SalesRfqPage() {
               <h1>{number || 'New RFQ'}</h1>
               {payload.opportunityTitle ? <span>{payload.opportunityTitle}</span> : null}
               <span className="mut">{payload.customerName || 'No customer yet'}</span>
+              {sharedCompanyNote(customerByName(listedCustomers, payload.customerName)?.organizationIds, customerCompany.companies, customerCompany.companyId) ? <span className="mut">{sharedCompanyNote(customerByName(listedCustomers, payload.customerName)?.organizationIds, customerCompany.companies, customerCompany.companyId)}</span> : null}
               <span className="chip">{status === 'done' ? 'Done' : status === 'submitted' ? 'Submitted' : 'Draft'}</span>
               {origin.source === 'field' ? <span className="chip">From the field</span> : null}
               {origin.source === 'field' && origin.filesExpected > files.length ? <span className="chip w">{files.length} of {origin.filesExpected} files received</span> : null}
@@ -449,7 +457,7 @@ export function SalesRfqPage() {
             <p>New customer. Match this name to a customer we already have. This does not create a customer.</p>
             <select aria-label="Match to a customer" defaultValue="" disabled={disabled} onChange={(event) => { if (event.target.value) chooseCustomer(event.target.value) }}>
               <option value="">Match to a customer</option>
-              {customers.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
+              {listedCustomers.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
             </select>
           </div>
         ) : null}
@@ -468,7 +476,7 @@ export function SalesRfqPage() {
             <div className="main">
               <Card title="Customer">
                 <div className="grid">
-                  <Combo id="rfq-customerName" label="Customer" help={undefined} value={payload.customerName} options={customers.map((item) => item.name)} disabled={disabled} locked={(payload.locked ?? []).includes('customerName')} onChange={chooseCustomer} />
+                  <Combo id="rfq-customerName" label="Customer" help={undefined} value={payload.customerName} options={listedCustomers.map((item) => item.name)} disabled={disabled} locked={(payload.locked ?? []).includes('customerName')} onChange={chooseCustomer} />
                   <Combo id="rfq-siteName" label="Site" value={payload.siteName} options={sites.map((item) => item.label)} disabled={disabled} locked={(payload.locked ?? []).includes('siteName')} onChange={chooseSite} />
                   <Combo id="rfq-contactName" label="Contact" value={payload.contactName} options={contacts.map((item) => item.name)} disabled={disabled} locked={(payload.locked ?? []).includes('contactName')} onChange={chooseContact} />
                   <Field id="rfq-accountManager" label="Account manager" value={payload.accountManager} disabled={disabled} locked={(payload.locked ?? []).includes('accountManager')} onChange={(value) => setField('accountManager', value)} />

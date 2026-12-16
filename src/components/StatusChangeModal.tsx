@@ -5,6 +5,9 @@ import { JOB_TYPES, isValveRelatedJobType, normalizeJobType } from '../constants
 import { ITP_BOWL_TYPE_OPTIONS, itpTemplateLabel } from '../constants/itpTemplates'
 import { VALVE_TYPE_EDIT_PIN } from '../constants/valveTypeEditGate'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
+import { useCustomerCompany, useCustomerShareNotes } from '../hooks/useCustomerCompany'
+import { filterCustomersForCompany } from '../lib/customerCompanies'
+import { loadCustomersWithSalesRep } from '../lib/customers'
 import { useToast } from './ToastNotification'
 import { loadLookupOptionsMap } from '../lib/lookupValues'
 import {
@@ -208,7 +211,9 @@ export function StatusChangeModal({
   const [sizeOptions, setSizeOptions] = useState<string[]>([])
   const [orderTypeOptions, setOrderTypeOptions] = useState<string[]>([])
   const [testTypeOptions, setTestTypeOptions] = useState<string[]>([])
-  const [customers, setCustomers] = useState<{ id: number; name: string }[]>([])
+  const [customers, setCustomers] = useState<{ id: number; name: string; organizationIds: string[] | null }[]>([])
+  const customerCompany = useCustomerCompany()
+  const shareNote = useCustomerShareNotes()
   const [outsourcedSummary, setOutsourcedSummary] = useState<Omit<OutsourcedCardSummary, 'valveRowId'> | null>(null)
   const [preTestedDraft, setPreTestedDraft] = useState(() => toDateInputValue(valve.date_pre_tested))
   const [finalTestedDraft, setFinalTestedDraft] = useState(() => toDateInputValue(valve.date_tested))
@@ -333,14 +338,19 @@ export function StatusChangeModal({
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      const { data, error } = await supabase.from('customers').select('id,name').order('name')
-      if (cancelled || error) return
-      setCustomers((data ?? []) as { id: number; name: string }[])
+      const result = await loadCustomersWithSalesRep()
+      if (cancelled || result.error) return
+      setCustomers(result.data)
     })()
     return () => {
       cancelled = true
     }
   }, [])
+
+  const listedCustomers = customers.filter((row) => {
+    const columnReady = customers.length > 0 && customers.every((item) => item.organizationIds != null)
+    return filterCustomersForCompany([row], customerCompany.loading ? null : customerCompany.companyId, { columnReady }).length === 1
+  })
 
   useEffect(() => {
     let cancelled = false
@@ -1189,6 +1199,7 @@ export function StatusChangeModal({
                 {(valve.customer ?? '').trim() || (valve.cell ?? '').trim() ? (
                   <p className="job-card-panel-foot">
                     {(valve.customer ?? '').trim() || '—'}
+                    {shareNote(valve.customer) ? ` · ${shareNote(valve.customer)}` : ''}
                     {(valve.cell ?? '').trim() ? ` · Cell: ${(valve.cell ?? '').trim()}` : ''}
                   </p>
                 ) : null}
@@ -1339,7 +1350,10 @@ export function StatusChangeModal({
                     disabled={isSaving}
                   >
                     <option value="">— Select customer —</option>
-                    {customers.map((c) => (
+                    {customerDraft && !listedCustomers.some((c) => c.name === customerDraft) ? (
+                      <option value={customerDraft}>{customerDraft}</option>
+                    ) : null}
+                    {listedCustomers.map((c) => (
                       <option key={c.id} value={c.name}>
                         {c.name}
                       </option>

@@ -4,6 +4,8 @@ export type CustomerSalesRepRow = {
   id: number
   name: string
   sales_rep_employee_id: string | null
+  /** Null when organization_ids has not been added yet. */
+  organizationIds: string[] | null
 }
 
 export type CustomerRecordUsage = {
@@ -28,6 +30,15 @@ export function normalizeCustomerNameKey(name: string | null | undefined): strin
 
 function isMissingSalesRepColumn(message: string | null | undefined) {
   return /sales_rep_employee_id/i.test(String(message ?? '')) && /column|schema|does not exist/i.test(String(message ?? ''))
+}
+
+function isMissingOrganizationIdsColumn(message: string | null | undefined) {
+  return /organization_ids/i.test(String(message ?? '')) && /column|schema|does not exist/i.test(String(message ?? ''))
+}
+
+function readOrganizationIds(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.map((item) => String(item ?? '').trim()).filter(Boolean)
 }
 
 async function fetchAllColumnValues(table: string, column: string): Promise<{ values: string[]; error: string | null }> {
@@ -107,46 +118,70 @@ export function formatCustomerUsageSummary(usage: CustomerRecordUsage): string {
   return `${usage.total} record${usage.total === 1 ? '' : 's'} (${parts.join(' · ')})`
 }
 
+function mapCustomerRow(
+  row: { id: number; name: string; sales_rep_employee_id?: string | null; organization_ids?: unknown },
+  options: { salesRep: boolean; organizationIds: boolean },
+): CustomerSalesRepRow {
+  return {
+    id: Number(row.id),
+    name: String(row.name ?? ''),
+    sales_rep_employee_id: options.salesRep && row.sales_rep_employee_id ? String(row.sales_rep_employee_id) : null,
+    organizationIds: options.organizationIds ? readOrganizationIds(row.organization_ids) : null,
+  }
+}
+
 export async function loadCustomersWithSalesRep(): Promise<{
   data: CustomerSalesRepRow[]
   error: string | null
   salesRepColumnMissing: boolean
+  organizationIdsColumnReady: boolean
 }> {
-  const withRep = await supabase
+  const full = await supabase
     .from('customers')
-    .select('id,name,sales_rep_employee_id')
+    .select('id,name,sales_rep_employee_id,organization_ids')
     .order('name')
     .limit(5000)
 
-  if (!withRep.error) {
+  if (!full.error) {
     return {
-      data: ((withRep.data ?? []) as CustomerSalesRepRow[]).map((row) => ({
-        id: Number(row.id),
-        name: String(row.name ?? ''),
-        sales_rep_employee_id: row.sales_rep_employee_id ? String(row.sales_rep_employee_id) : null,
-      })),
+      data: ((full.data ?? []) as { id: number; name: string; sales_rep_employee_id?: string | null; organization_ids?: unknown }[]).map((row) =>
+        mapCustomerRow(row, { salesRep: true, organizationIds: true }),
+      ),
       error: null,
       salesRepColumnMissing: false,
+      organizationIdsColumnReady: true,
     }
   }
 
-  if (isMissingSalesRepColumn(withRep.error.message)) {
-    const fallback = await supabase.from('customers').select('id,name').order('name').limit(5000)
-    if (fallback.error) {
-      return { data: [], error: fallback.error.message, salesRepColumnMissing: true }
-    }
+  const missingRep = isMissingSalesRepColumn(full.error.message)
+  const missingOrgs = isMissingOrganizationIdsColumn(full.error.message)
+  if (!missingRep && !missingOrgs) {
+    return { data: [], error: full.error.message, salesRepColumnMissing: false, organizationIdsColumnReady: false }
+  }
+
+  const columns = [
+    'id',
+    'name',
+    missingRep ? '' : 'sales_rep_employee_id',
+    missingOrgs ? '' : 'organization_ids',
+  ].filter(Boolean).join(',')
+  const fallback = await supabase.from('customers').select(columns).order('name').limit(5000)
+  if (fallback.error) {
     return {
-      data: ((fallback.data ?? []) as { id: number; name: string }[]).map((row) => ({
-        id: Number(row.id),
-        name: String(row.name ?? ''),
-        sales_rep_employee_id: null,
-      })),
-      error: null,
-      salesRepColumnMissing: true,
+      data: [],
+      error: fallback.error.message,
+      salesRepColumnMissing: missingRep,
+      organizationIdsColumnReady: !missingOrgs,
     }
   }
-
-  return { data: [], error: withRep.error.message, salesRepColumnMissing: false }
+  return {
+    data: ((fallback.data ?? []) as unknown as { id: number; name: string; sales_rep_employee_id?: string | null; organization_ids?: unknown }[]).map((row) =>
+      mapCustomerRow(row, { salesRep: !missingRep, organizationIds: !missingOrgs }),
+    ),
+    error: null,
+    salesRepColumnMissing: missingRep,
+    organizationIdsColumnReady: !missingOrgs,
+  }
 }
 
 export async function updateCustomerSalesRep(

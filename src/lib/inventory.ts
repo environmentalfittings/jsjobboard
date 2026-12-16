@@ -714,6 +714,19 @@ async function inventoryCustomerNameVariants(customer: string): Promise<string[]
   const names = new Set<string>([name])
 
   try {
+    const variants = await supabase.rpc('customer_name_variants', { p_name: name })
+    if (!variants.error && Array.isArray(variants.data)) {
+      for (const item of variants.data) {
+        const text = String(item ?? '').trim()
+        if (text) names.add(text)
+      }
+      return [...names]
+    }
+  } catch {
+    // The helper is added with the customer-companies SQL. The lookup below still works before that.
+  }
+
+  try {
     const { data: byName } = await supabase.from('customers').select('id,name').ilike('name', name).limit(5)
     for (const row of byName ?? []) {
       if (row?.name) names.add(String(row.name).trim())

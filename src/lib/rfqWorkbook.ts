@@ -2,6 +2,7 @@ import * as XLSX from 'xlsx'
 import type { CustomerDetails } from './rfqCustomers'
 import { emptyCustomerDetails } from './rfqCustomers'
 import type { ValveAsset } from './rfqAssets'
+import { rejectMillenniumWorkbook } from './customerCompanies'
 
 export type LaborImportRow = {
   laborKey: string
@@ -44,7 +45,10 @@ function num(value: string): number | null {
   return Number.isFinite(number) ? number : null
 }
 
-export async function readRfqWorkbook(file: File): Promise<{
+export async function readRfqWorkbook(file: File, options?: {
+  companyName?: string | null
+  companySlug?: string | null
+}): Promise<{
   labor: LaborImportRow[]
   customers: CustomerImportRow[]
   error: string | null
@@ -54,9 +58,11 @@ export async function readRfqWorkbook(file: File): Promise<{
   const dd = book.Sheets.DD
   const cust = book.Sheets.Cust
   if (!dd || !cust) return { labor: [], customers: [], error: 'The workbook needs DD and Cust sheets.' }
-  if (JSON.stringify(dd).includes('MPS REPS')) {
-    return { labor: [], customers: [], error: "This is Millennium's copy. Use the J-S workbook." }
-  }
+  const millenniumBlock = rejectMillenniumWorkbook(JSON.stringify(dd).includes('MPS REPS'), {
+    name: options?.companyName,
+    slug: options?.companySlug,
+  })
+  if (millenniumBlock) return { labor: [], customers: [], error: millenniumBlock }
   const laborRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(dd, { defval: '' })
   const labor: LaborImportRow[] = []
   for (const raw of laborRows) {

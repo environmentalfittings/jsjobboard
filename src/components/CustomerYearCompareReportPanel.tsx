@@ -18,7 +18,7 @@ import {
   type CustomerYearGroupBy,
   type CustomerYearSort,
 } from '../lib/customerYearCompare'
-import { loadCustomersWithSalesRep } from '../lib/customers'
+import { loadCanonicalCustomerNames } from '../lib/customerCompanies'
 import { printTableReport } from '../lib/reportChartsPrint'
 import { supabase } from '../lib/supabase'
 
@@ -168,11 +168,9 @@ export function CustomerYearCompareReportPanel() {
 
   useEffect(() => {
     let cancelled = false
-    void loadCustomersWithSalesRep().then((result) => {
+    void loadCanonicalCustomerNames().then((names) => {
       if (cancelled) return
-      setCanonicalNames(
-        result.data.map((row) => row.name.trim()).filter(Boolean),
-      )
+      setCanonicalNames(names)
     })
     return () => {
       cancelled = true

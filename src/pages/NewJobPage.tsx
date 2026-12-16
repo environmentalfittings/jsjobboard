@@ -4,6 +4,9 @@ import { useToast } from '../components/ToastNotification'
 import { JOB_TYPES, isValveRelatedJobType, normalizeJobType } from '../constants/jobTypes'
 import { LOOKUP_CATEGORY_DEFS, type LookupCategory } from '../constants/lookupCategories'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
+import { useCustomerCompany } from '../hooks/useCustomerCompany'
+import { filterCustomersForCompany } from '../lib/customerCompanies'
+import { loadCustomersWithSalesRep } from '../lib/customers'
 import { rememberValveForCompany } from '../lib/companyDataScope'
 import { loadLookupOptionsMap } from '../lib/lookupValues'
 import { hasAdminAccess } from '../lib/roles'
@@ -20,7 +23,7 @@ interface NewJobPageProps {
   role: UserRole
 }
 
-type CustomerRow = { id: number; name: string }
+type CustomerRow = { id: number; name: string; organizationIds: string[] | null }
 
 function lookupSelectOptions(items: readonly string[]) {
   return items.map((value) => (
@@ -105,26 +108,33 @@ export function NewJobPage({ role }: NewJobPageProps) {
     setTestTypeOther('')
   }, [reliefType])
 
+  const customerCompany = useCustomerCompany()
+
   const loadCustomers = useCallback(async () => {
     setLoadingCustomers(true)
-    const { data, error } = await supabase.from('customers').select('id,name').order('name')
+    const result = await loadCustomersWithSalesRep()
     setLoadingCustomers(false)
-    if (error) {
+    if (result.error) {
       showToast('Could not load customers')
       return
     }
-    setCustomers((data ?? []) as CustomerRow[])
+    setCustomers(result.data)
   }, [showToast])
 
   useEffect(() => {
     loadCustomers()
   }, [loadCustomers])
 
+  const listedCustomers = useMemo(() => {
+    const columnReady = customers.length > 0 && customers.every((row) => row.organizationIds != null)
+    return filterCustomersForCompany(customers, customerCompany.loading ? null : customerCompany.companyId, { columnReady })
+  }, [customerCompany.companyId, customerCompany.loading, customers])
+
   const customerSuggestions = useMemo(() => {
     const q = customerQuery.trim().toLowerCase()
-    if (!q) return customers.slice(0, 40)
-    return customers.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 40)
-  }, [customers, customerQuery])
+    if (!q) return listedCustomers.slice(0, 40)
+    return listedCustomers.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 40)
+  }, [customerQuery, listedCustomers])
 
   useEffect(() => {
     if (!customerOpen) return

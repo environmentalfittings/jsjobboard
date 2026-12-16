@@ -19,6 +19,7 @@ import { ColumnFilterStatusChecklist } from '../components/ColumnFilterStatusChe
 import { WorkOrderFilterBar } from '../components/WorkOrderFilterBar'
 import { useOrganization } from '../contexts/OrganizationContext'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
+import { useCustomerShareNotes } from '../hooks/useCustomerCompany'
 import { filterValvesForCompany } from '../lib/companyDataScope'
 import { parseAssignedTechnicianIds } from '../lib/valveTechnicianIds'
 import { fetchAllValves } from '../lib/fetchAllValves'
@@ -270,6 +271,7 @@ interface KanbanJobCardProps {
   canWrite?: boolean
   itpBypassActive?: boolean
   onBypassItp?: (v: Valve) => void
+  sharedCustomerNote?: string
 }
 
 function KanbanJobCard({
@@ -298,6 +300,7 @@ function KanbanJobCard({
   canWrite = true,
   itpBypassActive = false,
   onBypassItp,
+  sharedCustomerNote = '',
 }: KanbanJobCardProps) {
   const assignedName = valve.assigned_technician_id ? techniciansById.get(valve.assigned_technician_id)?.name : null
   const urgencyClass =
@@ -417,6 +420,7 @@ function KanbanJobCard({
         <JobTestBadges valve={valve} />
         <div className="job-id">{valve.valve_id}</div>
         <div className="job-muted truncate">{valve.customer ?? 'Unknown customer'}</div>
+        {sharedCustomerNote ? <div className="job-muted small">{sharedCustomerNote}</div> : null}
         <div className="job-muted small"><FinishCellBadge cell={valve.cell} /></div>
         <div className="job-muted small">
           {(() => {
@@ -552,6 +556,7 @@ function KanbanJobCard({
 export function JobBoardPage({ role, username }: { role?: UserRole; username?: string }) {
   const workflow = useCompanyWorkflow()
   const { activeOrganization } = useOrganization()
+  const shareNote = useCustomerShareNotes()
   const PHASES = workflow.phases
   const STATUS_ORDER = workflow.statusOrder
   const DONE_STATUSES = workflow.doneStatuses
@@ -2187,6 +2192,7 @@ export function JobBoardPage({ role, username }: { role?: UserRole; username?: s
                     <KanbanJobCard
                       key={valve.id}
                       valve={valve}
+                      sharedCustomerNote={shareNote(valve.customer)}
                       techIds={technicianIdsForValve(valve)}
                       phaseKey={phase.key}
                       statusOrder={STATUS_ORDER}
@@ -2409,7 +2415,7 @@ export function JobBoardPage({ role, username }: { role?: UserRole; username?: s
                     onClick={() => openModal(valve)}
                   >
                     <td>{valve.valve_id}</td>
-                    <td>{valve.customer ?? '-'}</td>
+                    <td>{valve.customer ?? '-'}{shareNote(valve.customer) ? <div className="job-muted small">{shareNote(valve.customer)}</div> : null}</td>
                     <td onClick={(e) => e.stopPropagation()}>
                       {showListEditors ? (
                         <select

@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useEmployees } from '../../hooks/useEmployees'
+import { useCustomerCompany } from '../../hooks/useCustomerCompany'
+import { filterCustomersForCompany, sharedCompanyNote } from '../../lib/customerCompanies'
 import { useSalesAccess } from '../../lib/salesAccess'
 import { inquirySummary, loadRfqReport, reportMissingView, rowsForTile, type DashboardTile, type RfqReportRow } from '../../lib/rfqReports'
 import { rfqListSummary } from '../../lib/rfqForm'
@@ -49,6 +51,11 @@ export function SalesHomePage() {
   const [offset, setOffset] = useState(0)
   const sentinel = useRef<HTMLDivElement | null>(null)
   const { employees } = useEmployees()
+  const customerCompany = useCustomerCompany()
+  const listedCustomers = useMemo(() => {
+    const columnReady = customers.length > 0 && customers.every((row) => row.organizationIds != null)
+    return filterCustomersForCompany(customers, customerCompany.loading ? null : customerCompany.companyId, { columnReady })
+  }, [customerCompany.companyId, customerCompany.loading, customers])
 
   const load = useCallback(async (nextOffset: number, replace: boolean) => {
     setLoading(true)
@@ -231,7 +238,9 @@ export function SalesHomePage() {
             {!tile && rows.map((row) => {
               const payload = row.payload as RfqPayload
               const customer = row.form_kind === 'rfq' ? payload.customerName || row.title : (payload as { billingCompany?: string }).billingCompany || row.title
-              const unknownCustomer = customersReady && row.form_kind === 'rfq' && Boolean(payload.customerName?.trim()) && !customerByName(customers, payload.customerName)
+              const knownCustomer = customerByName(listedCustomers, payload.customerName)
+              const unknownCustomer = customersReady && row.form_kind === 'rfq' && Boolean(payload.customerName?.trim()) && !knownCustomer
+              const shared = sharedCompanyNote(knownCustomer?.organizationIds, customerCompany.companies, customerCompany.companyId)
               const expectedFiles = row.files_expected ?? 0
               const receivedFiles = files[row.id] ?? 0
               const arrival = fieldArrivalNote(row, formatWhen)
@@ -244,6 +253,7 @@ export function SalesHomePage() {
                   <strong className="big">{row.form_kind === 'rfq' ? row.rfq_number || 'Draft' : 'Customer form'}</strong>
                   {row.form_kind === 'rfq' && payload.opportunityTitle ? <span>{payload.opportunityTitle}</span> : null}
                   <span>{customer || 'Untitled'}</span>
+                  {shared ? <span className="mut">{shared}</span> : null}
                   {row.form_kind === 'rfq' ? <span className="mut">{rfqListSummary(payload)}</span> : null}
                   <span className="mut">{who}</span>
                   <span className="mut">{formatWhen(row.submitted_at || row.updated_at)}</span>
@@ -267,7 +277,7 @@ export function SalesHomePage() {
                         }}
                       >
                         <option value="">Match to a customer</option>
-                        {customers.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
+                        {listedCustomers.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}
                       </select>
                     ) : (
                       <button type="button" className="btn" onClick={(event) => { event.preventDefault(); setMatchingId(row.id) }}>Match customer</button>

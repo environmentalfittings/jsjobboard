@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import logo from '../../assets/js-logo.png'
 import { useSalesAccess } from '../../lib/salesAccess'
-import { customerByName, emptyCustomerDetails, insertCustomer, loadSalesCustomers, saveCustomerDetails } from '../../lib/rfqCustomers'
+import { customerByName, emptyCustomerDetails, findCustomerIdByName, insertCustomer, loadSalesCustomers, saveCustomerDetails } from '../../lib/rfqCustomers'
 import { useEmployees } from '../../hooks/useEmployees'
+import { useCustomerCompany } from '../../hooks/useCustomerCompany'
 import { listLegacyCertificates, signedFileUrl, uploadCustomerCertificate } from '../../lib/rfqFiles'
 import { formatWhen, shipToNotice } from '../../lib/rfqForm'
 import {
@@ -24,6 +25,7 @@ export function SalesCustomerPage() {
   const navigate = useNavigate()
   const access = useSalesAccess()
   const { employees } = useEmployees()
+  const customerCompany = useCustomerCompany()
   const [payload, setPayload] = useState<NewCustomerPayload>(() => emptyNewCustomerPayload())
   const [status, setStatus] = useState<SalesFormStatus>('draft')
   const [formId, setFormId] = useState<number | null>(id ? Number(id) : null)
@@ -103,9 +105,13 @@ export function SalesCustomerPage() {
         setError(`${name} is already a customer${existing.name === name ? '' : ` (${existing.name})`}.`)
         return
       }
+      if (await findCustomerIdByName(name)) {
+        setError(`${name} is already a customer.`)
+        return
+      }
     }
     const rep = employees.find((employee) => employee.full_name === payload.jsRep)
-    const created = await insertCustomer(payload.billingCompany.trim(), rep?.id ?? null)
+    const created = await insertCustomer(payload.billingCompany.trim(), rep?.id ?? null, customerCompany.companyId)
     if (!created.id) {
       setError(created.error ?? 'Could not add the customer.')
       return

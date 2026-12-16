@@ -9,6 +9,9 @@ import { useToast } from '../components/ToastNotification'
 import { useAuth } from '../contexts/AuthContext'
 import { useOrganization } from '../contexts/OrganizationContext'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
+import { useCustomerCompany } from '../hooks/useCustomerCompany'
+import { filterCustomersForCompany } from '../lib/customerCompanies'
+import { loadCustomersWithSalesRep } from '../lib/customers'
 import {
   filterReceivedValvesForCompany,
   rememberReceivedValveForCompany,
@@ -36,9 +39,7 @@ import {
 } from '../lib/receivedValves'
 import { composeRfqEmail, getRfqEmail } from '../lib/rfqEmail'
 import { canWriteShop, permissionDeniedReason } from '../lib/roles'
-import { supabase } from '../lib/supabase'
-
-type CustomerRow = { id: number; name: string }
+type CustomerRow = { id: number; name: string; organizationIds: string[] | null }
 
 const BLANK_FILTER = '(Blank)'
 
@@ -128,16 +129,23 @@ export function ReceivedValvesPage() {
   const [editingRow, setEditingRow] = useState<ReceivedValveRecord | null>(null)
   const rfqEmail = getRfqEmail()
 
+  const customerCompany = useCustomerCompany()
+
   const loadCustomers = useCallback(async () => {
     setLoadingCustomers(true)
-    const { data, error } = await supabase.from('customers').select('id,name').order('name')
+    const result = await loadCustomersWithSalesRep()
     setLoadingCustomers(false)
-    if (error) {
+    if (result.error) {
       showToast('Could not load customers')
       return
     }
-    setCustomers((data ?? []) as CustomerRow[])
+    setCustomers(result.data)
   }, [showToast])
+
+  const listedCustomers = useMemo(() => {
+    const columnReady = customers.length > 0 && customers.every((row) => row.organizationIds != null)
+    return filterCustomersForCompany(customers, customerCompany.loading ? null : customerCompany.companyId, { columnReady })
+  }, [customerCompany.companyId, customerCompany.loading, customers])
 
   const reloadRows = useCallback(async () => {
     setLoading(true)
@@ -431,7 +439,10 @@ export function ReceivedValvesPage() {
               required
             >
               <option value="">— Select customer —</option>
-              {customers.map((c) => (
+              {form.customer && !listedCustomers.some((c) => c.name === form.customer) ? (
+                <option value={form.customer}>{form.customer}</option>
+              ) : null}
+              {listedCustomers.map((c) => (
                 <option key={c.id} value={c.name}>
                   {c.name}
                 </option>

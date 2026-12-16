@@ -13,11 +13,13 @@ import {
   type ReceivedValveStatus,
 } from '../lib/receivedValves'
 import { composeRfqEmail, getRfqEmail } from '../lib/rfqEmail'
-import { supabase } from '../lib/supabase'
+import { useCustomerCompany } from '../hooks/useCustomerCompany'
+import { filterCustomersForCompany } from '../lib/customerCompanies'
+import { loadCustomersWithSalesRep } from '../lib/customers'
 import { ReceivedValvePhotosEditor } from './ReceivedValvePhotosEditor'
 import { ReceivedValveRfqBadge } from './ReceivedValveRfqBadge'
 
-type CustomerRow = { id: number; name: string }
+type CustomerRow = { id: number; name: string; organizationIds: string[] | null }
 
 type EditForm = {
   receivedDate: string
@@ -98,24 +100,31 @@ export function ReceivedValveEditModal({
     setRemovedStoragePaths([])
   }, [row])
 
+  const customerCompany = useCustomerCompany()
+
   useEffect(() => {
     let cancelled = false
     const load = async () => {
       setLoadingCustomers(true)
-      const { data, error } = await supabase.from('customers').select('id,name').order('name')
+      const result = await loadCustomersWithSalesRep()
       if (cancelled) return
       setLoadingCustomers(false)
-      if (error) {
+      if (result.error) {
         onError('Could not load customers')
         return
       }
-      setCustomers((data ?? []) as CustomerRow[])
+      setCustomers(result.data)
     }
     void load()
     return () => {
       cancelled = true
     }
   }, [onError])
+
+  const listedCustomers = customers.filter((row) => {
+    const columnReady = customers.length > 0 && customers.every((item) => item.organizationIds != null)
+    return filterCustomersForCompany([row], customerCompany.loading ? null : customerCompany.companyId, { columnReady }).length === 1
+  })
 
   const saveRecord = async (): Promise<{ record: ReceivedValveRecord; newFiles: File[] } | null> => {
     if (!form.customer.trim()) {
@@ -228,12 +237,12 @@ export function ReceivedValveEditModal({
               required
             >
               <option value="">— Select customer —</option>
-              {customers.map((c) => (
+              {listedCustomers.map((c) => (
                 <option key={c.id} value={c.name}>
                   {c.name}
                 </option>
               ))}
-              {form.customer && !customers.some((c) => c.name === form.customer) ? (
+              {form.customer && !listedCustomers.some((c) => c.name === form.customer) ? (
                 <option value={form.customer}>{form.customer}</option>
               ) : null}
             </select>

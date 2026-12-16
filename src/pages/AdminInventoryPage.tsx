@@ -6,6 +6,8 @@ import { useToast } from '../components/ToastNotification'
 import { useAuth } from '../contexts/AuthContext'
 import { useOrganization } from '../contexts/OrganizationContext'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
+import { useCustomerCompany } from '../hooks/useCustomerCompany'
+import { filterCustomersForCompany } from '../lib/customerCompanies'
 import { useEmployees } from '../hooks/useEmployees'
 import {
   filterInventoryEventsForCompany,
@@ -676,6 +678,7 @@ export function AdminInventoryPage() {
   )
   const canWrite = canWriteShop(role)
   const { employees } = useEmployees()
+  const customerCompany = useCustomerCompany()
   const [searchParams, setSearchParams] = useSearchParams()
   const [rows, setRows] = useState<InventoryRecord[]>([])
   const [removedRows, setRemovedRows] = useState<InventoryRecord[]>([])
@@ -755,7 +758,14 @@ export function AdminInventoryPage() {
     }
     setRemovedRows([])
     setEvents([])
-    setCustomers(options.customers)
+    if (customerResult.error || !customerResult.organizationIdsColumnReady || customerCompany.loading) {
+      setCustomers(options.customers)
+    } else {
+      const allowed = new Set(
+        filterCustomersForCompany(customerResult.data, customerCompany.companyId, { columnReady: true }).map((row) => row.name),
+      )
+      setCustomers(options.customers.filter((name) => allowed.has(name)))
+    }
     setManufacturers(options.manufacturers)
     setValveTypes(options.valveTypes)
     setBodyMaterials(options.bodyMaterials)
@@ -767,10 +777,14 @@ export function AdminInventoryPage() {
       setCustomerRows([])
       setSalesRepColumnMissing(false)
     } else {
-      setCustomerRows(customerResult.data)
+      setCustomerRows(
+        filterCustomersForCompany(customerResult.data, customerCompany.loading ? null : customerCompany.companyId, {
+          columnReady: customerResult.organizationIdsColumnReady,
+        }),
+      )
       setSalesRepColumnMissing(customerResult.salesRepColumnMissing)
     }
-  }, [companyScope, customerFilter, loadLimit, showToast])
+  }, [companyScope, customerCompany.companyId, customerCompany.loading, customerFilter, loadLimit, showToast])
 
   const loadRemovedTab = useCallback(async () => {
     if (removedLoaded) return
