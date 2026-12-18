@@ -5,7 +5,7 @@ import { JOB_TYPES, isValveRelatedJobType, normalizeJobType } from '../constants
 import { ITP_BOWL_TYPE_OPTIONS, itpTemplateLabel } from '../constants/itpTemplates'
 import { VALVE_TYPE_EDIT_PIN } from '../constants/valveTypeEditGate'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
-import { useCustomerCompany, useCustomerShareNotes } from '../hooks/useCustomerCompany'
+import { useCustomerCompany } from '../hooks/useCustomerCompany'
 import { filterCustomersForCompany } from '../lib/customerCompanies'
 import { loadCustomersWithSalesRep } from '../lib/customers'
 import { useToast } from './ToastNotification'
@@ -213,7 +213,6 @@ export function StatusChangeModal({
   const [testTypeOptions, setTestTypeOptions] = useState<string[]>([])
   const [customers, setCustomers] = useState<{ id: number; name: string; organizationIds: string[] | null }[]>([])
   const customerCompany = useCustomerCompany()
-  const shareNote = useCustomerShareNotes()
   const [outsourcedSummary, setOutsourcedSummary] = useState<Omit<OutsourcedCardSummary, 'valveRowId'> | null>(null)
   const [preTestedDraft, setPreTestedDraft] = useState(() => toDateInputValue(valve.date_pre_tested))
   const [finalTestedDraft, setFinalTestedDraft] = useState(() => toDateInputValue(valve.date_tested))
@@ -1199,7 +1198,6 @@ export function StatusChangeModal({
                 {(valve.customer ?? '').trim() || (valve.cell ?? '').trim() ? (
                   <p className="job-card-panel-foot">
                     {(valve.customer ?? '').trim() || '—'}
-                    {shareNote(valve.customer) ? ` · ${shareNote(valve.customer)}` : ''}
                     {(valve.cell ?? '').trim() ? ` · Cell: ${(valve.cell ?? '').trim()}` : ''}
                   </p>
                 ) : null}

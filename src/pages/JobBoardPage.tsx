@@ -19,7 +19,6 @@ import { ColumnFilterStatusChecklist } from '../components/ColumnFilterStatusChe
 import { WorkOrderFilterBar } from '../components/WorkOrderFilterBar'
 import { useOrganization } from '../contexts/OrganizationContext'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
-import { useCustomerShareNotes } from '../hooks/useCustomerCompany'
 import { filterValvesForCompany } from '../lib/companyDataScope'
 import { parseAssignedTechnicianIds } from '../lib/valveTechnicianIds'
 import { fetchAllValves } from '../lib/fetchAllValves'
@@ -556,7 +555,6 @@ function KanbanJobCard({
 export function JobBoardPage({ role, username }: { role?: UserRole; username?: string }) {
   const workflow = useCompanyWorkflow()
   const { activeOrganization } = useOrganization()
-  const shareNote = useCustomerShareNotes()
   const PHASES = workflow.phases
   const STATUS_ORDER = workflow.statusOrder
   const DONE_STATUSES = workflow.doneStatuses
@@ -2192,7 +2190,6 @@ export function JobBoardPage({ role, username }: { role?: UserRole; username?: s
                     <KanbanJobCard
                       key={valve.id}
                       valve={valve}
-                      sharedCustomerNote={shareNote(valve.customer)}
                       techIds={technicianIdsForValve(valve)}
                       phaseKey={phase.key}
                       statusOrder={STATUS_ORDER}
@@ -2415,7 +2412,7 @@ export function JobBoardPage({ role, username }: { role?: UserRole; username?: s
                     onClick={() => openModal(valve)}
                   >
                     <td>{valve.valve_id}</td>
-                    <td>{valve.customer ?? '-'}{shareNote(valve.customer) ? <div className="job-muted small">{shareNote(valve.customer)}</div> : null}</td>
+                    <td>{valve.customer ?? '-'}</td>
                     <td onClick={(e) => e.stopPropagation()}>
                       {showListEditors ? (
                         <select
