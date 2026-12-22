@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { SignedFileAnchor } from '../SignedFile'
 import { useToast } from '../ToastNotification'
 import {
   deleteTestLogReport,
   loadTestLogReports,
-  testLogReportPublicUrl,
   uploadTestLogReport,
 } from '../../lib/testLogReports'
 import {
@@ -201,14 +201,14 @@ export function TestLogReportsSection(props: TestLogReportsSectionProps) {
           <ul className="test-log-reports-list">
             {reports.map((report) => (
               <li key={report.id} className="test-log-reports-item">
-                <a
+                <SignedFileAnchor
                   className="test-log-reports-item-name"
-                  href={testLogReportPublicUrl(report.storage_path)}
+                  pathOrUrl={report.storage_path}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
                   {report.file_name}
-                </a>
+                </SignedFileAnchor>
                 <span className="test-log-reports-item-meta">
                   {report.source === 'generated' ? 'Generated PDF' : 'Uploaded'} ·{' '}
                   {new Date(report.created_at).toLocaleString()}

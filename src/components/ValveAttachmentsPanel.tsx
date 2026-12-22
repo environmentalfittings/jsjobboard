@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useToast } from './ToastNotification'
+import { SignedFileAnchor, SignedFileImg } from './SignedFile'
 import {
-  attachmentPublicUrl,
   deleteValveAttachment,
   isImageMime,
   uploadValveAttachment,
@@ -146,18 +146,27 @@ export function ValveAttachmentsPanel({ valveRowId, disabled, onListChange }: Va
       ) : (
         <ul className="valve-attachments-grid">
           {rows.map((row) => {
-            const url = attachmentPublicUrl(row.storage_path)
             const image = isImageMime(row.mime_type, row.file_name)
             return (
               <li key={row.id} className="valve-attachment-tile">
                 {image ? (
-                  <a href={url} target="_blank" rel="noreferrer" className="valve-attachment-thumb-wrap">
-                    <img src={url} alt="" className="valve-attachment-thumb" />
-                  </a>
+                  <SignedFileAnchor
+                    pathOrUrl={row.storage_path}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="valve-attachment-thumb-wrap"
+                  >
+                    <SignedFileImg pathOrUrl={row.storage_path} alt="" className="valve-attachment-thumb" />
+                  </SignedFileAnchor>
                 ) : (
-                  <a href={url} target="_blank" rel="noreferrer" className="valve-attachment-file-link">
+                  <SignedFileAnchor
+                    pathOrUrl={row.storage_path}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="valve-attachment-file-link"
+                  >
                     {row.file_name}
-                  </a>
+                  </SignedFileAnchor>
                 )}
                 <div className="valve-attachment-meta">
                   <span className="valve-attachment-name" title={row.file_name}>

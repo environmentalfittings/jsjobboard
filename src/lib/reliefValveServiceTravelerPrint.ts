@@ -1,6 +1,11 @@
 import jsLogo from '../assets/js-logo.png'
 import type { ItpTravelerReportItem } from './itpTravelerReport'
 import { openPreviewWindow, showHtmlPreview } from './printHtml'
+import {
+  collectResolvedImageUrls,
+  preloadImageUrls,
+  resolveStoredFileUrls,
+} from './storageLinks'
 import { VK_FORM_ART, VK_FORM_CELLS, VK_FORM_LOGO_BOX, type VkFormCell } from './reliefValveServiceTravelerFormArt'
 import { collectValveKeepValues, valveKeepKeyFromFieldId } from './valveKeepFields'
 
@@ -437,7 +442,14 @@ export function buildReliefValveServiceTravelerPrintHtml(
       });
     }
     fitVkValues();
-    window.addEventListener('load', function () { fitVkValues(); setTimeout(function () { window.print(); }, 300); });
+    window.addEventListener('load', function () {
+      fitVkValues();
+      var images = Array.prototype.slice.call(document.images);
+      Promise.all(images.map(function (img) {
+        if (img.complete) return Promise.resolve();
+        return new Promise(function (resolve) { img.onload = img.onerror = resolve; });
+      })).then(function () { window.print(); });
+    });
   </script>
 </body>
 </html>`
@@ -452,7 +464,9 @@ export async function openReliefValveServiceTravelerPrint(
   options?: ReliefValveServiceTravelerPrintOptions,
 ) {
   const preview = openPreviewWindow()
+  const resolvedSections = await resolveStoredFileUrls(sections)
+  await preloadImageUrls(collectResolvedImageUrls(resolvedSections))
   const logoSrc = options?.logoSrc ?? (await loadJsLogoSrc())
-  const html = buildReliefValveServiceTravelerPrintHtml(sections, { ...options, logoSrc })
+  const html = buildReliefValveServiceTravelerPrintHtml(resolvedSections, { ...options, logoSrc })
   return showHtmlPreview(html, preview)
 }

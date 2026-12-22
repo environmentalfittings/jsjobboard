@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { SignedFileAnchor } from './SignedFile'
 import {
   loadToolCalibrationEvents,
   recordExternalToolCalibration,
-  toolCalibrationCertificateUrl,
 } from '../lib/toolCalibrationRegistry'
 import {
   GAUGE_CALIBRATION_FREQUENCY_OPTIONS,
@@ -340,7 +340,7 @@ export function ToolExternalCertModal({ tool, onClose, onSaved, showToast }: Pro
                 </thead>
                 <tbody>
                   {history.map((event) => {
-                    const url = toolCalibrationCertificateUrl(event.certificate_storage_path)
+                    const url = event.certificate_storage_path
                     return (
                       <tr key={event.id}>
                         <td>{formatShortDate(event.calibrated_at)}</td>
@@ -349,9 +349,9 @@ export function ToolExternalCertModal({ tool, onClose, onSaved, showToast }: Pro
                         <td>{event.technician_name || event.tech_initials || '—'}</td>
                         <td>
                           {url ? (
-                            <a href={url} target="_blank" rel="noreferrer">
+                            <SignedFileAnchor pathOrUrl={url} target="_blank" rel="noreferrer">
                               {event.certificate_file_name ?? 'View'}
-                            </a>
+                            </SignedFileAnchor>
                           ) : (
                             '—'
                           )}

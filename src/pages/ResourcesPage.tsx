@@ -4,6 +4,7 @@ import { WeldQualificationsPanel } from '../components/WeldQualificationsPanel'
 import { isQualityTeamFlagOwner } from '../lib/qualityTeam'
 import { EmployeeTrainingPanel } from '../components/EmployeeTrainingPanel'
 import { LookupAddSelect } from '../components/LookupAddSelect'
+import { SignedFileAnchor } from '../components/SignedFile'
 import { useToast } from '../components/ToastNotification'
 import { WpsNumberGuide } from '../components/WpsNumberGuide'
 import { useAuth } from '../contexts/AuthContext'
@@ -12,9 +13,10 @@ import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
 import { filterTrainingsForCompany } from '../lib/companyDataScope'
 import { listEmployeeTrainings } from '../lib/employeeTraining'
 import { loadCurrentUserQualityTeamLevel } from '../lib/qualityTeam'
+import { getFileUrl } from '../lib/storageLinks'
+import { RESOURCE_DOCS_BUCKET } from '../lib/resourceDocuments'
 import {
   deleteResourceDocument,
-  resourceDocumentPublicUrl,
   type ResourceDocumentCategory,
   type ResourceDocumentRow,
   type BaseMetalCategory,
@@ -491,7 +493,8 @@ export function ResourcesPage() {
         window.open(url, '_blank', 'noopener,noreferrer')
         return
       }
-      window.open(resourceDocumentPublicUrl(row.storage_path), '_blank', 'noopener,noreferrer')
+      const url = await getFileUrl(RESOURCE_DOCS_BUCKET, row.storage_path)
+      if (url) window.open(url, '_blank', 'noopener,noreferrer')
     },
     [showToast],
   )
@@ -1501,15 +1504,15 @@ export function ResourcesPage() {
                 <tr key={row.id}>
                   <td className="weld-col-title">
                     {row.storage_path ? (
-                      <a
+                      <SignedFileAnchor
                         className="weld-title-link"
-                        href={resourceDocumentPublicUrl(row.storage_path)}
+                        pathOrUrl={row.storage_path}
                         target="_blank"
                         rel="noreferrer"
                         title={`Open ${row.file_name || 'PDF'}`}
                       >
                         {row.title}
-                      </a>
+                      </SignedFileAnchor>
                     ) : (
                       row.title
                     )}
@@ -1532,9 +1535,9 @@ export function ResourcesPage() {
                   <td>{row.hf_approved ? '✓ Yes' : 'No'}</td>
                   <td style={{ maxWidth: 160, whiteSpace: 'normal' }}>{row.notes || '-'}</td>
                   <td>
-                    <a href={resourceDocumentPublicUrl(row.storage_path)} target="_blank" rel="noreferrer" style={{ whiteSpace: 'nowrap' }}>
+                    <SignedFileAnchor pathOrUrl={row.storage_path} target="_blank" rel="noreferrer" style={{ whiteSpace: 'nowrap' }}>
                       📄 {row.file_name}
-                    </a>
+                    </SignedFileAnchor>
                   </td>
                   <td style={{ whiteSpace: 'nowrap' }}>{new Date(row.updated_at).toLocaleDateString()}</td>
                   <td>
@@ -2016,14 +2019,14 @@ export function ResourcesPage() {
 
             <div className="resources-procedure-dialog-block">
               <p className="resources-procedure-dialog-label">Procedure file</p>
-              <a
-                href={resourceDocumentPublicUrl(procedureDialogDoc.storage_path)}
+              <SignedFileAnchor
+                pathOrUrl={procedureDialogDoc.storage_path}
                 target="_blank"
                 rel="noreferrer"
                 className="resources-procedure-dialog-link"
               >
                 📄 {procedureDialogDoc.file_name}
-              </a>
+              </SignedFileAnchor>
             </div>
 
             {procedureDialogDoc.notes ? (
@@ -2051,14 +2054,14 @@ export function ResourcesPage() {
                   <ul className="resources-procedure-dialog-list">
                     {procedureTestDocs.map((doc) => (
                       <li key={doc.id}>
-                        <a
-                          href={resourceDocumentPublicUrl(doc.storage_path)}
+                        <SignedFileAnchor
+                          pathOrUrl={doc.storage_path}
                           target="_blank"
                           rel="noreferrer"
                           className="resources-procedure-dialog-link"
                         >
                           📄 {doc.file_name}
-                        </a>
+                        </SignedFileAnchor>
                       </li>
                     ))}
                   </ul>
@@ -2085,14 +2088,14 @@ export function ResourcesPage() {
                   <ul className="resources-procedure-dialog-list">
                     {procedureAnswerKeyDocs.map((doc) => (
                       <li key={doc.id}>
-                        <a
-                          href={resourceDocumentPublicUrl(doc.storage_path)}
+                        <SignedFileAnchor
+                          pathOrUrl={doc.storage_path}
                           target="_blank"
                           rel="noreferrer"
                           className="resources-procedure-dialog-link"
                         >
                           📄 {doc.file_name}
-                        </a>
+                        </SignedFileAnchor>
                       </li>
                     ))}
                   </ul>

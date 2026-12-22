@@ -2,6 +2,11 @@ import jsLogo from '../assets/js-logo.png'
 import type { ItpTravelerReportItem } from './itpTravelerReport'
 import { openPreviewWindow, showHtmlPreview } from './printHtml'
 import {
+  collectResolvedImageUrls,
+  preloadImageUrls,
+  resolveStoredFileUrls,
+} from './storageLinks'
+import {
   JS_TRAVELER_DIAGRAM_BODY,
   JS_TRAVELER_DIAGRAM_LID,
   JS_TRAVELER_DIAGRAM_TRUNNION,
@@ -771,7 +776,15 @@ function wrapReportHtml(body: string, options?: JsTravelerReportOptions) {
 </head>
 <body>
 ${body}
-  <script>window.addEventListener('load', function () { setTimeout(function () { window.print(); }, 400); });</script>
+  <script>
+    window.addEventListener('load', function () {
+      var images = Array.prototype.slice.call(document.images);
+      Promise.all(images.map(function (img) {
+        if (img.complete) return Promise.resolve();
+        return new Promise(function (resolve) { img.onload = img.onerror = resolve; });
+      })).then(function () { window.print(); });
+    });
+  </script>
 </body>
 </html>`
 }
@@ -782,6 +795,8 @@ ${body}
  */
 export async function openJsTravelerReportPrint(sections: Sections, options?: JsTravelerReportOptions) {
   const preview = openPreviewWindow()
+  const resolvedSections = await resolveStoredFileUrls(sections)
+  await preloadImageUrls(collectResolvedImageUrls(resolvedSections))
   const logoSrc = options?.logoSrc ?? (await loadJsLogoSrc())
   let qrSrc = options?.qrSrc
   if (!qrSrc && options?.loadQr) {
@@ -791,6 +806,6 @@ export async function openJsTravelerReportPrint(sections: Sections, options?: Js
       qrSrc = undefined
     }
   }
-  const html = buildJsTravelerReportHtml(sections, { ...options, logoSrc, qrSrc })
+  const html = buildJsTravelerReportHtml(resolvedSections, { ...options, logoSrc, qrSrc })
   return showHtmlPreview(html, preview)
 }

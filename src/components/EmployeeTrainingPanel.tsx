@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useToast } from './ToastNotification'
+import { useFileUrl } from '../lib/storageLinks'
+import { RESOURCE_DOCS_BUCKET } from '../lib/resourceDocuments'
 import { useOrganization } from '../contexts/OrganizationContext'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
 import { useEmployees } from '../hooks/useEmployees'
@@ -49,7 +51,6 @@ import {
   listTrainingHourEntries,
   listTrainingFiles,
   trainingExpirationStatusLabel,
-  trainingFileHref,
   trainingFileLabel,
   trainingHoursByAttendeeId,
   trainingRecertIntervalLabel,
@@ -83,6 +84,22 @@ type ExpiringWindow = 'overdue' | '30' | '60' | '90' | '180' | 'all'
 type EmployeeTrainingPanelProps = {
   canWrite: boolean
   onCountsChange?: () => void
+}
+
+function TrainingFileAnchor({
+  file,
+  children,
+}: {
+  file: Pick<EmployeeTrainingFile, 'external_url' | 'storage_path'>
+  children: ReactNode
+}) {
+  const external = String(file.external_url ?? '').trim()
+  const signed = useFileUrl(RESOURCE_DOCS_BUCKET, external ? null : file.storage_path)
+  return (
+    <a href={external || signed || undefined} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  )
 }
 
 function todayIso() {
@@ -1200,9 +1217,7 @@ export function EmployeeTrainingPanel({ canWrite, onCountsChange }: EmployeeTrai
             {TRAINING_FILE_KINDS.find((k) => k.value === f.kind)?.label ?? f.kind}
           </span>
           <div className="training-file-main">
-            <a href={trainingFileHref(f)} target="_blank" rel="noreferrer">
-              {trainingFileLabel(f)}
-            </a>
+            <TrainingFileAnchor file={f}>{trainingFileLabel(f)}</TrainingFileAnchor>
             {f.notes.trim() ? <p className="training-file-desc">{f.notes}</p> : null}
           </div>
           {canWrite ? (
@@ -1827,9 +1842,7 @@ export function EmployeeTrainingPanel({ canWrite, onCountsChange }: EmployeeTrai
                               {TRAINING_FILE_KINDS.find((k) => k.value === file.kind)?.label ?? file.kind}
                             </span>
                             <div className="training-file-main">
-                              <a href={trainingFileHref(file)} target="_blank" rel="noreferrer">
-                                {trainingFileLabel(file)}
-                              </a>
+                              <TrainingFileAnchor file={file}>{trainingFileLabel(file)}</TrainingFileAnchor>
                               {file.notes.trim() ? <p className="training-file-desc">{file.notes}</p> : null}
                             </div>
                           </li>
@@ -1879,9 +1892,7 @@ export function EmployeeTrainingPanel({ canWrite, onCountsChange }: EmployeeTrai
               {files.map((f) => (
                 <li key={f.id} className="training-file-row">
                   <span className="training-file-kind">{TRAINING_FILE_KINDS.find((k) => k.value === f.kind)?.label ?? f.kind}</span>
-                  <a href={trainingFileHref(f)} target="_blank" rel="noreferrer">
-                    {trainingFileLabel(f)}
-                  </a>
+                  <TrainingFileAnchor file={f}>{trainingFileLabel(f)}</TrainingFileAnchor>
                   {f.notes.trim() ? <span className="training-file-desc">{f.notes}</span> : null}
                   {canWrite ? (
                     <button type="button" className="button-secondary admin-list-btn danger" disabled={busy} onClick={() => void removeFile(f, 'detail')}>
@@ -2246,13 +2257,7 @@ export function EmployeeTrainingPanel({ canWrite, onCountsChange }: EmployeeTrai
                               <div className="training-cert-actions">
                                 {cert ? (
                                   <>
-                                    <a
-                                      href={trainingFileHref(cert)}
-                                      target="_blank"
-                                      rel="noreferrer"
-                                    >
-                                      View PDF
-                                    </a>
+                                    <TrainingFileAnchor file={cert}>View PDF</TrainingFileAnchor>
                                     {canWrite ? (
                                       <button
                                         type="button"

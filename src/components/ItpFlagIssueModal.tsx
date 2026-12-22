@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { uploadItpFlagPhoto } from '../lib/itpLibraryAttachments'
+import { SignedFileImg } from './SignedFile'
 import type { ItpLibraryAttachment } from '../types/itpLibraryPlan'
 
 const MAX_FLAG_PHOTOS = 3
@@ -150,7 +151,7 @@ export function ItpFlagIssueModal({
             <div className="itp-flag-photo-grid">
               {photos.map((photo) => (
                 <div key={photo.id} className="itp-flag-photo-card">
-                  <img src={photo.url} alt={photo.fileName} />
+                  <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
                   <button
                     type="button"
                     className="link-button link-button-danger"

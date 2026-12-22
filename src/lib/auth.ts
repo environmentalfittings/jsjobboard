@@ -36,15 +36,9 @@ export function resolveAppRole(
   if (profileRole === 'technician') return 'technician'
   if (profileRole === 'viewer') return 'viewer'
 
-  const meta = metadataRole.trim().toLowerCase()
-  if (meta === 'admin') return 'admin'
-  if (meta === 'manager' || meta === 'supervisor') return 'manager'
-  if (meta === 'viewer' || meta === 'readonly' || meta === 'read-only' || meta === 'guest') return 'viewer'
-  if (meta === 'technician' || meta === 'tech' || meta === 'sales') return 'technician'
-
-  if (profileRole === 'viewer' || profileRole === 'customer' || !profileRole) {
-    return 'technician'
-  }
+  // Permissions come from technicians.role and profiles.role only.
+  // user_metadata.role can be edited by the signed-in user, so it is ignored.
+  void metadataRole
 
   return 'technician'
 }
@@ -75,14 +69,36 @@ function shopLoginEmailCandidates(username: string, preferredEmail?: string | nu
   return [...new Set(emails)]
 }
 
-export async function resolveShopLoginEmail(client: SupabaseClient, username: string): Promise<string | null> {
-  const { data, error } = await client.rpc('resolve_shop_login_email', {
-    p_username: normalizeEmployeeUsername(username),
-  })
-  if (!error && typeof data === 'string' && data.includes('@')) {
-    return data.trim().toLowerCase()
-  }
+function emailFromRpc(data: unknown): string | null {
+  if (typeof data === 'string' && data.includes('@')) return data.trim().toLowerCase()
   return null
+}
+
+/**
+ * Login email for an active shop username.
+ * Prefers shop_login_email. If that function is not in the database yet, falls back to the current lookup.
+ */
+export async function resolveShopLoginEmail(client: SupabaseClient, username: string): Promise<string | null> {
+  const normalized = normalizeEmployeeUsername(username)
+  const signedOut = await client.rpc('shop_login_email', { p_username: normalized })
+  if (!signedOut.error) return emailFromRpc(signedOut.data)
+
+  const { data, error } = await client.rpc('resolve_shop_login_email', {
+    p_username: normalized,
+  })
+  if (!error) {
+    const email = emailFromRpc(data)
+    if (email) return email
+  }
+
+  const { data: technicianRow } = await client
+    .from('technicians')
+    .select('login_email')
+    .eq('login_username', normalized)
+    .eq('active', true)
+    .maybeSingle()
+  const fallback = String(technicianRow?.login_email ?? '').trim().toLowerCase()
+  return fallback.includes('@') ? fallback : null
 }
 
 export type ShopLoginStatus = 'not_found' | 'no_account' | 'inactive' | 'ready'

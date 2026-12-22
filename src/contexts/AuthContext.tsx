@@ -67,7 +67,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const nextUser = data.user
     const nextProfileRole = await getProfileRole(nextUser.id)
-    const metadataRole = String(nextUser.user_metadata?.role ?? nextUser.app_metadata?.role ?? '')
 
     const [{ data: employeeRow }, { data: technicianByUserId }] = await Promise.all([
       supabase.from('employees').select('full_name,username').eq('auth_user_id', nextUser.id).maybeSingle(),
@@ -108,15 +107,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         : ''
     const resolvedUsername = employeeRow?.username ?? technicianRow?.login_username ?? metadataUsername
 
-    // Keep profiles.role in sync with technicians.role (Shop assignment App role).
-    if (technicianRow?.role && nextUser.id) {
-      const shopRole = String(technicianRow.role).trim().toLowerCase()
-      const desiredProfileRole = shopRole === 'admin' ? 'admin' : 'viewer'
-      if (nextProfileRole !== desiredProfileRole) {
-        await supabase.from('profiles').update({ role: desiredProfileRole }).eq('id', nextUser.id)
-      }
-    }
-
     setUser(nextUser)
     setProfileRole(
       technicianRow?.role
@@ -125,7 +115,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           : 'viewer'
         : nextProfileRole,
     )
-    setRole(resolveAppRole(nextProfileRole, metadataRole, technicianRow?.role))
+    setRole(resolveAppRole(nextProfileRole, '', technicianRow?.role))
     setUsername(
       technicianRow?.name?.trim() ||
         employeeRow?.full_name?.trim() ||

@@ -45,22 +45,13 @@ Deno.serve(async (req) => {
     return json({ error: 'Unauthorized' }, 401)
   }
 
-  const adminClient = createClient(supabaseUrl, serviceRoleKey)
-
   async function callerIsShopAdmin(userId: string) {
-    const jwtRole = String(
-      callerData.user?.app_metadata?.role ?? callerData.user?.user_metadata?.role ?? '',
-    ).toLowerCase()
-    if (jwtRole === 'admin') return true
-
-    const [{ data: profile }, { data: tech }] = await Promise.all([
-      adminClient.from('profiles').select('role').eq('id', userId).maybeSingle(),
-      adminClient.from('technicians').select('role').eq('user_id', userId).maybeSingle(),
-    ])
-    if (String(profile?.role ?? '').toLowerCase() === 'admin') return true
-    if (String(tech?.role ?? '').toLowerCase() === 'admin') return true
-    return false
+    const { data, error } = await callerClient.rpc('is_shop_admin', { uid: userId })
+    if (error) return false
+    return data === true
   }
+
+  const adminClient = createClient(supabaseUrl, serviceRoleKey)
 
   let body: {
     action?: string
@@ -142,7 +133,8 @@ Deno.serve(async (req) => {
       email,
       password,
       email_confirm: true,
-      user_metadata: { full_name, username, employee_id, role: 'technician' },
+      user_metadata: { full_name, username, employee_id },
+      app_metadata: { role: 'technician' },
     })
 
     if (error) return json({ error: error.message }, 400)
@@ -153,7 +145,7 @@ Deno.serve(async (req) => {
       id: data.user.id,
       employee_id,
       full_name,
-      role: 'technician',
+      role: 'viewer',
     })
 
     const { data: existingTechnician } = await adminClient

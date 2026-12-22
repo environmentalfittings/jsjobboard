@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, typ
 import { createPortal } from 'react-dom'
 import { Link, useSearchParams } from 'react-router-dom'
 import { TestLogColumnHeader } from '../components/testLog/TestLogColumnHeader'
+import { SignedFileAnchor, SignedFileImg } from '../components/SignedFile'
 import { useToast } from '../components/ToastNotification'
 import { useAuth } from '../contexts/AuthContext'
 import { useOrganization } from '../contexts/OrganizationContext'
@@ -458,7 +459,7 @@ function PhotoCard({
       </div>
       {preview ? (
         <div className="inventory-photo-preview">
-          <img src={preview} alt={title} />
+          <SignedFileImg pathOrUrl={preview} alt={title} />
         </div>
       ) : (
         <button
@@ -534,9 +535,9 @@ function DocumentCard({
         <div className="inventory-document-preview">
           <strong>{label}</strong>
           {draft.existingUrl && !draft.file ? (
-            <a href={draft.existingUrl} target="_blank" rel="noreferrer">
+            <SignedFileAnchor pathOrUrl={draft.existingUrl} target="_blank" rel="noreferrer">
               Open PDF
-            </a>
+            </SignedFileAnchor>
           ) : (
             <span>Ready to upload on save</span>
           )}
@@ -2623,12 +2624,12 @@ export function AdminInventoryPage() {
                         <td>
                           <div className="inventory-table-thumbs">
                             {row.valve_image_url ? (
-                              <img src={row.valve_image_url} alt="Valve" loading="lazy" decoding="async" />
+                              <SignedFileImg pathOrUrl={row.valve_image_url} alt="Valve" loading="lazy" decoding="async" />
                             ) : (
                               <span className="inventory-thumb-empty">Valve</span>
                             )}
                             {row.tag_image_url ? (
-                              <img src={row.tag_image_url} alt="Tag" loading="lazy" decoding="async" />
+                              <SignedFileImg pathOrUrl={row.tag_image_url} alt="Tag" loading="lazy" decoding="async" />
                             ) : (
                               <span className="inventory-thumb-empty">Tag</span>
                             )}
@@ -2670,15 +2671,15 @@ export function AdminInventoryPage() {
                           onKeyDown={(e) => e.stopPropagation()}
                         >
                           {row.document_url ? (
-                            <a
+                            <SignedFileAnchor
                               className="inventory-doc-chip inventory-doc-chip--pdf"
-                              href={row.document_url}
+                              pathOrUrl={row.document_storage_path || row.document_url}
                               target="_blank"
                               rel="noreferrer"
                               title={row.document_name?.trim() || 'Open MTR / traveler PDF'}
                             >
                               MTR
-                            </a>
+                            </SignedFileAnchor>
                           ) : null}
                           {row.traveler_link ? (
                             <a
@@ -2754,7 +2755,7 @@ export function AdminInventoryPage() {
                                 <div className="inventory-detail-photo">
                                   <span>Valve</span>
                                   {row.valve_image_url ? (
-                                    <img src={row.valve_image_url} alt="Valve" />
+                                    <SignedFileImg pathOrUrl={row.valve_image_url} alt="Valve" />
                                   ) : (
                                     <div className="inventory-detail-photo-empty">No valve photo</div>
                                   )}
@@ -2762,7 +2763,7 @@ export function AdminInventoryPage() {
                                 <div className="inventory-detail-photo">
                                   <span>Tag</span>
                                   {row.tag_image_url ? (
-                                    <img src={row.tag_image_url} alt="Tag" />
+                                    <SignedFileImg pathOrUrl={row.tag_image_url} alt="Tag" />
                                   ) : (
                                     <div className="inventory-detail-photo-empty">No tag photo</div>
                                   )}
@@ -2817,9 +2818,13 @@ export function AdminInventoryPage() {
                                   <span className="inventory-detail-label">MTR / traveler PDF</span>
                                   <span className="inventory-detail-value">
                                     {row.document_url ? (
-                                      <a href={row.document_url} target="_blank" rel="noreferrer">
+                                      <SignedFileAnchor
+                                        pathOrUrl={row.document_storage_path || row.document_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                      >
                                         {row.document_name || 'Open PDF'}
-                                      </a>
+                                      </SignedFileAnchor>
                                     ) : (
                                       '—'
                                     )}
@@ -3473,8 +3478,8 @@ export function AdminInventoryPage() {
               <p className="inventory-qr-customer">{qrItem.customer || '—'}</p>
               <p className="inventory-qr-url">{buildInventoryItemUrl(qrItem.id)}</p>
               <div className="inventory-table-thumbs inventory-qr-thumbs">
-                {qrItem.valve_image_url ? <img src={qrItem.valve_image_url} alt="Valve" /> : null}
-                {qrItem.tag_image_url ? <img src={qrItem.tag_image_url} alt="Tag" /> : null}
+                {qrItem.valve_image_url ? <SignedFileImg pathOrUrl={qrItem.valve_image_url} alt="Valve" /> : null}
+                {qrItem.tag_image_url ? <SignedFileImg pathOrUrl={qrItem.tag_image_url} alt="Tag" /> : null}
               </div>
 
               {isInventoryRemoved(qrItem) ? (

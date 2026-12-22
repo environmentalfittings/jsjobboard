@@ -12,7 +12,9 @@ import {
 import { buildItpTravelerUrl, buildShopLoginUrl, createItpQrDataUrl } from '../lib/itpQrCode'
 import { ItpLoginQr } from './ItpLoginQr'
 import { ItpOptionalNotes } from './ItpOptionalNotes'
-import { iomProcedureKindLabel, resourceDocumentPublicUrl } from '../lib/resourceDocuments'
+import { iomProcedureKindLabel } from '../lib/resourceDocuments'
+import { waitForPageImages } from '../lib/storageLinks'
+import { SignedFileAnchor, SignedFileImg } from './SignedFile'
 import { isOrderReplacementPartsItem } from '../lib/itpOrderParts'
 import { openJsTravelerReportPrint, reportSupportsJsTravelerPrint } from '../lib/jsTravelerReportPrint'
 import { openReliefValveServiceTravelerPrint } from '../lib/reliefValveServiceTravelerPrint'
@@ -206,14 +208,14 @@ function WorkStepRow({
             <ul className="itp-traveler-work-row-docs">
               {item.resourceDocs.map((doc) => (
                 <li key={doc.id}>
-                  <a
-                    href={resourceDocumentPublicUrl(doc.storagePath)}
+                  <SignedFileAnchor
+                    pathOrUrl={doc.storagePath}
                     target="_blank"
                     rel="noreferrer"
                     onClick={(e) => e.stopPropagation()}
                   >
                     {doc.title}
-                  </a>
+                  </SignedFileAnchor>
                   <span className="itp-traveler-work-row-doc-kind">{iomProcedureKindLabel(doc.category)}</span>
                 </li>
               ))}
@@ -341,7 +343,7 @@ function PrintStepBlock({ item, parts }: { item: ItpTravelerReportItem; parts: J
             {item.fields.flatMap((field) =>
               (field.photos ?? []).map((photo) => (
                 <figure key={photo.id} className="itp-traveler-print-photo">
-                  <img src={photo.url} alt={photo.fileName} />
+                  <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
                   <figcaption>{field.label}</figcaption>
                 </figure>
               )),
@@ -359,14 +361,14 @@ function PrintStepBlock({ item, parts }: { item: ItpTravelerReportItem; parts: J
         <p className="itp-traveler-print-notes">
           <span className="itp-traveler-print-label">IOM / Procedure</span>
           {item.resourceDocs.map((doc) => (
-            <a
+            <SignedFileAnchor
               key={doc.id}
-              href={resourceDocumentPublicUrl(doc.storagePath)}
+              pathOrUrl={doc.storagePath}
               target="_blank"
               rel="noreferrer"
             >
               {doc.title}
-            </a>
+            </SignedFileAnchor>
           ))}
         </p>
       ) : null}
@@ -374,7 +376,7 @@ function PrintStepBlock({ item, parts }: { item: ItpTravelerReportItem; parts: J
         <div className="itp-traveler-print-step-photos">
           {item.photos.map((photo) => (
             <figure key={photo.id} className="itp-traveler-print-photo">
-              <img src={photo.url} alt={photo.fileName} />
+              <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
               <figcaption>{item.pictureLabel || photo.fileName}</figcaption>
             </figure>
           ))}
@@ -511,7 +513,13 @@ export function ItpTravelerReportPanel({
         </div>
         <div className="itp-traveler-report-actions">
           {saving ? <span className="itp-traveler-saving">Saving…</span> : null}
-          <button type="button" className="button-primary" onClick={() => window.print()}>
+          <button
+            type="button"
+            className="button-primary"
+            onClick={() => {
+              void waitForPageImages().then(() => window.print())
+            }}
+          >
             Print traveler
           </button>
           {showJsReportPrint ? (
@@ -741,7 +749,7 @@ export function ItpTravelerReportPanel({
             <div className="itp-traveler-print-appendix-grid">
               {allPhotos.map(({ itemName, pictureLabel, photo }) => (
                 <figure key={photo.id} className="itp-traveler-print-photo">
-                  <img src={photo.url} alt={photo.fileName} />
+                  <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
                   <figcaption>
                     {itemName}
                     {pictureLabel ? ` · ${pictureLabel}` : ''}

@@ -1,3 +1,6 @@
+import { getLongFileUrl } from './storageLinks'
+import { VALVE_ATTACHMENTS_BUCKET } from './valveAttachments'
+
 /** RFQ inbox for receiving-log emails. Override with VITE_RFQ_EMAIL. */
 export const DEFAULT_RFQ_EMAIL = 'RFQ@jsvalve.com'
 
@@ -172,9 +175,20 @@ export async function composeRfqEmail(options: {
     return { ok: false, message: 'RFQ email is not configured (set VITE_RFQ_EMAIL).' }
   }
 
-  const imageUrl = publicImageUrl(options.details.imageUrl ?? options.imageDataUrl)
+  const resolvedImages = await Promise.all(
+    (options.details.images ?? []).map(async (image) => ({
+      ...image,
+      url: (await getLongFileUrl(VALVE_ATTACHMENTS_BUCKET, image.url)) || image.url,
+    })),
+  )
+  const sourceImageUrl = options.details.imageUrl ?? options.imageDataUrl
+  const signedImageUrl = sourceImageUrl
+    ? (await getLongFileUrl(VALVE_ATTACHMENTS_BUCKET, sourceImageUrl)) || sourceImageUrl
+    : null
+  const imageUrl = publicImageUrl(signedImageUrl)
   const details: RfqEmailDetails = {
     ...options.details,
+    images: resolvedImages.length ? resolvedImages : options.details.images,
     imageUrl: imageUrl ?? options.details.imageUrl,
   }
 

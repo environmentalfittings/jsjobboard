@@ -30,7 +30,7 @@ import {
   type ItpUnlockCandidate,
   type ItpUnlockStepDraft,
 } from '../lib/itpMeasUnlocks'
-import { resourceDocumentPublicUrl } from '../lib/resourceDocuments'
+import { SignedFileAnchor } from './SignedFile'
 
 export type TravelerManageSection = {
   section: { id: string; title: string }
@@ -923,14 +923,14 @@ export function ItpTemplateTravelerManagePanel({
                           <ul className="itp-oem-docs-list itp-oem-docs-list--preview">
                             {itemSel.resourceDocs.map((doc) => (
                               <li key={doc.id}>
-                                <a
-                                  href={resourceDocumentPublicUrl(doc.storagePath)}
+                                <SignedFileAnchor
+                                  pathOrUrl={doc.storagePath}
                                   target="_blank"
                                   rel="noreferrer"
                                   onClick={(e) => e.stopPropagation()}
                                 >
                                   {doc.title}
-                                </a>
+                                </SignedFileAnchor>
                               </li>
                             ))}
                           </ul>

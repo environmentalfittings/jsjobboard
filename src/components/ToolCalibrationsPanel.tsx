@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { SignedFileAnchor } from './SignedFile'
 import { useToast } from './ToastNotification'
 import { TestLogColumnHeader } from './testLog/TestLogColumnHeader'
 import { ToolCalibrationHistoryModal } from './ToolCalibrationHistoryModal'
@@ -14,7 +15,6 @@ import {
   loadToolCalibrations,
   removeToolCalibrationCertificate,
   suggestNextToolJsId,
-  toolCalibrationCertificateUrl,
   toolJsIdTaken,
   updateToolCalibration,
   updateToolCalibrationCategory,
@@ -1104,7 +1104,7 @@ export function ToolCalibrationsPanel() {
             <tbody>
               {sortedRows.map((row) => {
                 const due = getToolCalibrationDueStatus(row)
-                const certUrl = toolCalibrationCertificateUrl(row.certificate_storage_path)
+                const certUrl = row.certificate_storage_path
                 const external = isExternalCalibrationCategory(row.category)
                 const isEditingRow = formOpen && editingId === row.id
                 return (
@@ -1148,9 +1148,9 @@ export function ToolCalibrationsPanel() {
                         ) : null}
                         {certUrl ? (
                           <>
-                            <a href={certUrl} target="_blank" rel="noreferrer">
+                            <SignedFileAnchor pathOrUrl={certUrl} target="_blank" rel="noreferrer">
                               {row.certificate_file_name ?? 'View'}
-                            </a>
+                            </SignedFileAnchor>
                             <div className="test-gauge-cert-actions">
                               <button
                                 type="button"

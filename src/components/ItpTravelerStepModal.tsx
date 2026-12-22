@@ -5,6 +5,7 @@ import { raiseItpItemFlag } from '../lib/itpFlagIssue'
 import { can, permissionDeniedReason } from '../lib/roles'
 import { useToast } from './ToastNotification'
 import { ItpFlagIssueModal } from './ItpFlagIssueModal'
+import { SignedFileAnchor, SignedFileImg } from './SignedFile'
 import {
   deleteItpLibraryAttachment,
   isItpLibraryAttachmentImage,
@@ -705,15 +706,20 @@ export function ItpTravelerStepModal({
                   <div className="itp-traveler-step-photos-grid vk-cell-photos">
                     {photos.map((photo) => (
                       <div key={photo.id} className="itp-traveler-step-photo">
-                        <a href={photo.url} target="_blank" rel="noreferrer" title={photo.fileName}>
+                        <SignedFileAnchor
+                          pathOrUrl={photo.storagePath || photo.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={photo.fileName}
+                        >
                           {isItpLibraryAttachmentImage(photo) ? (
-                            <img src={photo.url} alt={photo.fileName} />
+                            <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
                           ) : (
                             <span className="itp-traveler-file-chip">
                               {isItpLibraryAttachmentPdf(photo) ? 'PDF' : 'File'}
                             </span>
                           )}
-                        </a>
+                        </SignedFileAnchor>
                         <button
                           type="button"
                           className="button-secondary"
@@ -818,15 +824,20 @@ export function ItpTravelerStepModal({
                 <div className="itp-traveler-step-photos-grid">
                   {photos.map((photo) => (
                     <div key={photo.id} className="itp-traveler-step-photo">
-                      <a href={photo.url} target="_blank" rel="noreferrer" title={photo.fileName}>
+                      <SignedFileAnchor
+                        pathOrUrl={photo.storagePath || photo.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        title={photo.fileName}
+                      >
                         {isItpLibraryAttachmentImage(photo) ? (
-                          <img src={photo.url} alt={photo.fileName} />
+                          <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
                         ) : (
                           <span className="itp-traveler-file-chip">
                             {isItpLibraryAttachmentPdf(photo) ? 'PDF' : 'File'}: {photo.fileName}
                           </span>
                         )}
-                      </a>
+                      </SignedFileAnchor>
                       <button
                         type="button"
                         className="button-secondary"
@@ -1445,9 +1456,14 @@ export function ItpTravelerStepModal({
                     <div className="itp-traveler-step-photos-grid">
                       {(exec.photos ?? []).map((photo) => (
                         <div key={photo.id} className="itp-traveler-step-photo">
-                          <a href={photo.url} target="_blank" rel="noreferrer" title={photo.fileName}>
-                            <img src={photo.url} alt={photo.fileName} />
-                          </a>
+                          <SignedFileAnchor
+                            pathOrUrl={photo.storagePath || photo.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            title={photo.fileName}
+                          >
+                            <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
+                          </SignedFileAnchor>
                           <button
                             type="button"
                             className="button-secondary"
@@ -1694,9 +1710,14 @@ export function ItpTravelerStepModal({
               <div className="itp-traveler-step-photos-grid">
                 {(exec.photos ?? []).map((photo) => (
                   <div key={photo.id} className="itp-traveler-step-photo">
-                    <a href={photo.url} target="_blank" rel="noreferrer" title={photo.fileName}>
-                      <img src={photo.url} alt={photo.fileName} />
-                    </a>
+                    <SignedFileAnchor
+                      pathOrUrl={photo.storagePath || photo.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={photo.fileName}
+                    >
+                      <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
+                    </SignedFileAnchor>
                     <button
                       type="button"
                       className="button-secondary"

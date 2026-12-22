@@ -1,4 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { SignedFileAnchor } from './SignedFile'
 import { useToast } from './ToastNotification'
 import { TestLogColumnHeader } from './testLog/TestLogColumnHeader'
 import { TestGaugeExternalCertModal } from './TestGaugeExternalCertModal'
@@ -14,7 +15,6 @@ import {
   normalizeSuggestedGaugeType,
   removeTestGaugeCertificate,
   SUGGESTED_GAUGE_TYPES,
-  testGaugeCertificateUrl,
   updateTestGauge,
   updateTestGaugeDepartment,
   updateTestGaugeFrequency,
@@ -1156,7 +1156,7 @@ export function TestGaugesPanel() {
             </thead>
             <tbody>
               {sortedRows.map((row) => {
-                const certUrl = testGaugeCertificateUrl(row.certificate_storage_path)
+                const certUrl = row.certificate_storage_path
                 const calStatus = getGaugeCalibrationStatus(row)
                 const isEditingRow = formOpen && editingId === row.id
                 return (
@@ -1201,9 +1201,9 @@ export function TestGaugesPanel() {
                           <div className="tool-cal-cert-number">#{row.certificate_number.trim()}</div>
                         ) : null}
                         {certUrl ? (
-                          <a href={certUrl} target="_blank" rel="noreferrer">
+                          <SignedFileAnchor pathOrUrl={certUrl} target="_blank" rel="noreferrer">
                             {row.certificate_file_name ?? 'View'}
-                          </a>
+                          </SignedFileAnchor>
                         ) : row.certificate_number?.trim() ? null : (
                           '—'
                         )}

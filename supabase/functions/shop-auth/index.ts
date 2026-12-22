@@ -12,22 +12,30 @@ function json(body: Record<string, unknown>, status = 200) {
   })
 }
 
-function callerRole(user: { user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> }) {
-  return String(user.user_metadata?.role ?? user.app_metadata?.role ?? '').toLowerCase()
+function profileRoleFor(appRole: string) {
+  return appRole.trim().toLowerCase() === 'admin' ? 'admin' : 'viewer'
 }
 
 async function callerIsShopAdmin(
-  adminClient: ReturnType<typeof createClient>,
-  user: { id: string; user_metadata?: Record<string, unknown>; app_metadata?: Record<string, unknown> },
+  callerClient: ReturnType<typeof createClient>,
+  callerId: string,
 ) {
-  if (callerRole(user) === 'admin') return true
-  const [{ data: profile }, { data: tech }] = await Promise.all([
-    adminClient.from('profiles').select('role').eq('id', user.id).maybeSingle(),
-    adminClient.from('technicians').select('role').eq('user_id', user.id).maybeSingle(),
-  ])
-  if (String(profile?.role ?? '').toLowerCase() === 'admin') return true
-  if (String(tech?.role ?? '').toLowerCase() === 'admin') return true
-  return false
+  const { data, error } = await callerClient.rpc('is_shop_admin', { uid: callerId })
+  if (error) return false
+  return data === true
+}
+
+async function syncProfileRole(
+  adminClient: ReturnType<typeof createClient>,
+  userId: string,
+  appRole: string,
+  fullName: string,
+) {
+  await adminClient.from('profiles').upsert({
+    id: userId,
+    role: profileRoleFor(appRole),
+    full_name: fullName || null,
+  })
 }
 
 Deno.serve(async (req) => {
@@ -57,7 +65,7 @@ Deno.serve(async (req) => {
   }
 
   const adminClient = createClient(supabaseUrl, serviceRoleKey)
-  if (!(await callerIsShopAdmin(adminClient, caller))) {
+  if (!(await callerIsShopAdmin(callerClient, caller.id))) {
     return json({ error: 'Only Admin can manage shop logins' }, 403)
   }
 
@@ -87,11 +95,13 @@ Deno.serve(async (req) => {
       email,
       password,
       email_confirm: true,
-      user_metadata: { role: appRole, name },
+      user_metadata: { name },
+      app_metadata: { role: appRole },
     })
     if (error) {
       return json({ error: error.message }, 400)
     }
+    if (data.user?.id) await syncProfileRole(adminClient, data.user.id, appRole, name)
     return json({ userId: data.user?.id ?? null })
   }
 
@@ -120,22 +130,26 @@ Deno.serve(async (req) => {
     if (userId) {
       const { error } = await adminClient.auth.admin.updateUserById(userId, {
         password,
-        user_metadata: { role: appRole, name },
+        user_metadata: { name },
+        app_metadata: { role: appRole },
       })
       if (error) {
         return json({ error: error.message }, 400)
       }
+      await syncProfileRole(adminClient, userId, appRole, name)
       return json({ userId, created: false })
     }
     const { data, error } = await adminClient.auth.admin.createUser({
       email,
       password,
       email_confirm: true,
-      user_metadata: { role: appRole, name },
+      user_metadata: { name },
+      app_metadata: { role: appRole },
     })
     if (error) {
       return json({ error: error.message }, 400)
     }
+    if (data.user?.id) await syncProfileRole(adminClient, data.user.id, appRole, name)
     return json({ userId: data.user?.id ?? null, created: true })
   }
 

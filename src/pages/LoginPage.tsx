@@ -89,7 +89,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
       String(import.meta.env.VITE_GENERIC_VIEWER_USERNAME ?? '').trim().toLowerCase() || 'readonly'
     const genericViewerPassword =
       String(import.meta.env.VITE_GENERIC_VIEWER_PASSWORD ?? '').trim() || 'viewonly'
-    if (normalizedUsername === genericViewerUsername && enteredPassword === genericViewerPassword) {
+    if (
+      import.meta.env.DEV &&
+      normalizedUsername === genericViewerUsername &&
+      enteredPassword === genericViewerPassword
+    ) {
       await onLogin({ localRole: 'viewer', username: 'Read-only' })
       return
     }
@@ -136,14 +140,26 @@ export function LoginPage({ onLogin }: LoginPageProps) {
       return
     }
 
-    const { data: technicianRow, error: technicianLookupError } = await supabase
-      .from('technicians')
-      .select('login_email,user_id,role')
-      .eq('login_username', normalizedUsername)
-      .eq('active', true)
-      .maybeSingle()
+    const shopLogin = await supabase.rpc('shop_login_email', { p_username: normalizedUsername })
+    let loginEmail = typeof shopLogin.data === 'string' ? shopLogin.data.trim() : ''
+    let technicianRole: string | null = null
+    let technicianUserId: string | null = null
 
-    if (technicianLookupError || !technicianRow?.login_email) {
+    if (shopLogin.error) {
+      const { data: technicianRow, error: technicianLookupError } = await supabase
+        .from('technicians')
+        .select('login_email,user_id,role')
+        .eq('login_username', normalizedUsername)
+        .eq('active', true)
+        .maybeSingle()
+      if (!technicianLookupError && technicianRow?.login_email) {
+        loginEmail = String(technicianRow.login_email)
+        technicianRole = technicianRow.role ? String(technicianRow.role) : null
+        technicianUserId = technicianRow.user_id ? String(technicianRow.user_id) : null
+      }
+    }
+
+    if (!loginEmail) {
       setSaving(false)
       const loginStatus = await getShopLoginStatus(supabase, normalizedUsername)
       if (loginStatus === 'no_account') {
@@ -155,13 +171,13 @@ export function LoginPage({ onLogin }: LoginPageProps) {
     }
 
     const { error: signInError } = await supabase.auth.signInWithPassword({
-      email: technicianRow.login_email,
+      email: loginEmail,
       password,
     })
     setSaving(false)
     if (signInError) {
       const loginStatus = await getShopLoginStatus(supabase, normalizedUsername)
-      if (loginStatus === 'no_account' || !technicianRow.user_id) {
+      if (loginStatus === 'no_account' || (shopLogin.error && !technicianUserId)) {
         setError(
           'Your account has not been created yet. Ask an admin to set up your login (Employees → Shop assignment → Reset password).',
         )
@@ -178,8 +194,8 @@ export function LoginPage({ onLogin }: LoginPageProps) {
     }
 
     let role = await resolveShopRoleAfterSignIn(me.user.id, normalizedUsername)
-    if (!isShopRole(role) && technicianRow.role) {
-      role = resolveAppRole(null, '', technicianRow.role)
+    if (!isShopRole(role) && technicianRole) {
+      role = resolveAppRole(null, '', technicianRole)
     }
     if (!isShopRole(role)) {
       await supabase.auth.signOut()

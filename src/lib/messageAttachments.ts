@@ -1,9 +1,9 @@
 import { supabase } from './supabase'
+import { getFileUrl } from './storageLinks'
 import { attachmentPublicUrl, VALVE_ATTACHMENTS_BUCKET } from './valveAttachments'
 
 export const MAX_MESSAGE_ATTACHMENTS = 3
 const MAX_BYTES = 10 * 1024 * 1024
-const SIGNED_URL_TTL_SEC = 60 * 60 * 24
 
 export type MessageAttachment = {
   storage_path: string
@@ -98,13 +98,11 @@ export async function resolveMessageAttachmentUrls(
 
   return Promise.all(
     attachments.map(async (attachment) => {
-      const { data, error } = await supabase.storage
-        .from(VALVE_ATTACHMENTS_BUCKET)
-        .createSignedUrl(attachment.storage_path, SIGNED_URL_TTL_SEC)
-      if (!error && data?.signedUrl) {
-        return { ...attachment, url: data.signedUrl }
-      }
-      return { ...attachment, url: attachmentPublicUrl(attachment.storage_path) }
+      const url = await getFileUrl(
+        VALVE_ATTACHMENTS_BUCKET,
+        attachment.storage_path || attachment.url,
+      )
+      return { ...attachment, url: url || attachment.url }
     }),
   )
 }

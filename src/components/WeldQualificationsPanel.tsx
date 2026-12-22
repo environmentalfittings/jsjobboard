@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../contexts/AuthContext'
 import { supabase } from '../lib/supabase'
-import { resourceDocumentPublicUrl } from '../lib/resourceDocuments'
+import { SignedFileAnchor } from './SignedFile'
 import { WELD_MODES, WELD_PROCESSES, type WeldMode, type WeldProcess } from '../lib/resourceDocuments'
 import {
   buildContinuityHistoryHtml,
@@ -471,9 +471,9 @@ export function WeldQualificationsPanel({ tab, canManage, showToast }: Props) {
                       </td>
                       <td>
                         {row.storage_path ? (
-                          <a href={resourceDocumentPublicUrl(row.storage_path)} target="_blank" rel="noreferrer">
+                          <SignedFileAnchor pathOrUrl={row.storage_path} target="_blank" rel="noreferrer">
                             PDF
-                          </a>
+                          </SignedFileAnchor>
                         ) : (
                           '—'
                         )}

@@ -1,10 +1,10 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { SignedFileAnchor } from './SignedFile'
 import { useToast } from './ToastNotification'
 import {
   iomProcedureKindLabel,
   listIomAndProcedureDocuments,
   resourceDocumentMatchesQuery,
-  resourceDocumentPublicUrl,
   uploadResourceDocument,
   type ResourceDocumentCategory,
   type ResourceDocumentRow,
@@ -144,9 +144,9 @@ export function ItpOemProcedureDocs({ docs, onChange, valveType = '', readOnly =
         <ul className="itp-oem-docs-list">
           {docs.map((doc) => (
             <li key={doc.id}>
-              <a href={resourceDocumentPublicUrl(doc.storagePath)} target="_blank" rel="noreferrer">
+              <SignedFileAnchor pathOrUrl={doc.storagePath} target="_blank" rel="noreferrer">
                 {doc.title}
-              </a>
+              </SignedFileAnchor>
               <span className="itp-oem-docs-kind">{iomProcedureKindLabel(doc.category)}</span>
               {readOnly ? null : (
                 <button

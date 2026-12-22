@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { applyDefaultPartOperationInstructions } from '../constants/itpPartInspectionDefaults'
 import type { ValvePartProfile } from '../constants/itpValveParts'
 import { deleteItpPartPhoto, uploadItpPartPhoto } from '../lib/itpPartPhotos'
+import { SignedFileAnchor, SignedFileImg } from './SignedFile'
 import { partHasWorkflow } from '../lib/itpPartWorkflow'
 import type { ItpPartDisposition } from '../lib/itpPartWorkflow'
 import { syncPartSelectedOperations } from '../lib/itpPartWorkflow'
@@ -237,9 +238,14 @@ export function ItpPlanPartsGrid({
                     <ul className="itp-plan-part-photo-list">
                       {part.photos.map((photo) => (
                         <li key={photo.id}>
-                          <a href={photo.url} target="_blank" rel="noreferrer" className="itp-plan-part-photo-thumb">
-                            <img src={photo.url} alt={photo.fileName} />
-                          </a>
+                          <SignedFileAnchor
+                            pathOrUrl={photo.storagePath || photo.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="itp-plan-part-photo-thumb"
+                          >
+                            <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
+                          </SignedFileAnchor>
                           <button
                             type="button"
                             className="itp-plan-part-photo-remove"

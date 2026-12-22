@@ -6,6 +6,7 @@ import { ItpFlagIssueModal } from './ItpFlagIssueModal'
 import { ItpOemProcedureDocs } from './ItpOemProcedureDocs'
 import { ItpQcChangeNoteModal } from './ItpQcChangeNoteModal'
 import { ItpStationSelect } from './ItpStationSelect'
+import { SignedFileAnchor, SignedFileImg } from './SignedFile'
 import { ItpTravelerStepModal } from './ItpTravelerStepModal'
 import { JobNeededPartModal } from './JobNeededPartModal'
 import { useToast } from './ToastNotification'
@@ -2498,15 +2499,15 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
                                       {(ex.flagPhotos ?? []).length > 0 ? (
                                         <div className="itp-library-flag-photo-row">
                                           {ex.flagPhotos.map((photo) => (
-                                            <a
+                                            <SignedFileAnchor
                                               key={photo.id}
-                                              href={photo.url}
+                                              pathOrUrl={photo.storagePath || photo.url}
                                               target="_blank"
                                               rel="noreferrer"
                                               className="itp-library-flag-photo-thumb"
                                             >
-                                              <img src={photo.url} alt={photo.fileName} />
-                                            </a>
+                                              <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
+                                            </SignedFileAnchor>
                                           ))}
                                         </div>
                                       ) : null}
@@ -2666,33 +2667,33 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
                             className={`itp-library-attachment-card${isImage ? ' is-image' : ''}${isPdf ? ' is-pdf screen-only' : ''}`}
                           >
                             {isImage ? (
-                              <a
-                                href={attachment.url}
+                              <SignedFileAnchor
+                                pathOrUrl={attachment.storagePath || attachment.url}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="itp-library-attachment-thumb-link"
                               >
-                                <img
-                                  src={attachment.url}
+                                <SignedFileImg
+                                  pathOrUrl={attachment.storagePath || attachment.url}
                                   alt={attachment.fileName}
                                   className="itp-library-attachment-thumb"
                                 />
-                              </a>
+                              </SignedFileAnchor>
                             ) : (
                               <div className="itp-library-attachment-pdf-icon" aria-hidden="true">
                                 PDF
                               </div>
                             )}
                             <div className="itp-library-attachment-meta">
-                              <a
-                                href={attachment.url}
+                              <SignedFileAnchor
+                                pathOrUrl={attachment.storagePath || attachment.url}
                                 target="_blank"
                                 rel="noreferrer"
                                 className="itp-library-attachment-name"
                                 title={attachment.fileName}
                               >
                                 {attachment.fileName}
-                              </a>
+                              </SignedFileAnchor>
                               {!readOnly ? (
                                 <label className="itp-library-attachment-caption-field screen-only">
                                   <span>What it’s for</span>

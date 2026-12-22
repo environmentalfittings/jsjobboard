@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { SignedFileAnchor, SignedFileImg } from '../components/SignedFile'
 import { useToast } from '../components/ToastNotification'
 import { useAuth } from '../contexts/AuthContext'
 import { useOrganization } from '../contexts/OrganizationContext'
@@ -589,15 +590,15 @@ export function QualityTeamPage() {
                     {item.flagPhotos.length > 0 ? (
                       <div className="itp-library-flag-photo-row">
                         {item.flagPhotos.map((photo) => (
-                          <a
+                          <SignedFileAnchor
                             key={photo.id}
-                            href={photo.url}
+                            pathOrUrl={photo.storagePath || photo.url}
                             target="_blank"
                             rel="noreferrer"
                             className="itp-library-flag-photo-thumb"
                           >
-                            <img src={photo.url} alt={photo.fileName} />
-                          </a>
+                            <SignedFileImg pathOrUrl={photo.storagePath || photo.url} alt={photo.fileName} />
+                          </SignedFileAnchor>
                         ))}
                       </div>
                     ) : null}

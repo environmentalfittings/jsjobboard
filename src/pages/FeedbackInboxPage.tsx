@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { SignedFileAnchor, SignedFileImg } from '../components/SignedFile'
 import { useToast } from '../components/ToastNotification'
 import { useAuth } from '../contexts/AuthContext'
 import { isFeedbackEnabled } from '../lib/feedbackEnabled'
@@ -104,16 +105,16 @@ function FeedbackPhotoGallery({
   return (
     <div className={className} aria-label={label}>
       {images.map((image) => (
-        <a
+        <SignedFileAnchor
           key={image.storage_path}
           className="feedback-inbox-resolution-photo"
-          href={image.url}
+          pathOrUrl={image.storage_path || image.url}
           target="_blank"
           rel="noreferrer"
           title={image.file_name}
         >
-          <img src={image.url} alt={image.file_name} loading="lazy" />
-        </a>
+          <SignedFileImg pathOrUrl={image.storage_path || image.url} alt={image.file_name} loading="lazy" />
+        </SignedFileAnchor>
       ))}
     </div>
   )

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
+import { SignedFileAnchor } from './SignedFile'
 import {
   loadToolCalibrationEvents,
-  toolCalibrationCertificateUrl,
 } from '../lib/toolCalibrationRegistry'
 import { openToolCalibrationCertificatePrint } from '../lib/toolCalibrationCertificatePrint'
 import type { ToolCalibration } from '../types/toolCalibration'
@@ -89,7 +89,7 @@ export function ToolCalibrationHistoryModal({ tool, onClose, showToast }: Props)
               </thead>
               <tbody>
                 {history.map((event) => {
-                  const url = toolCalibrationCertificateUrl(event.certificate_storage_path)
+                  const url = event.certificate_storage_path
                   const canPrint =
                     /SOP 2010/i.test(event.procedure_ref) && !/archived/i.test(event.procedure_ref)
                   return (
@@ -101,9 +101,9 @@ export function ToolCalibrationHistoryModal({ tool, onClose, showToast }: Props)
                       <td>{event.procedure_ref}</td>
                       <td>
                         {url ? (
-                          <a href={url} target="_blank" rel="noreferrer">
+                          <SignedFileAnchor pathOrUrl={url} target="_blank" rel="noreferrer">
                             {event.certificate_file_name ?? 'View'}
-                          </a>
+                          </SignedFileAnchor>
                         ) : (
                           '—'
                         )}

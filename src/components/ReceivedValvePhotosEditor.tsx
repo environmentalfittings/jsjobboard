@@ -4,6 +4,7 @@ import {
   type ReceivedValvePhotoDraft,
 } from '../lib/receivedValveImages'
 import { prepareReceivedValveImage } from '../lib/receivedValves'
+import { SignedFileImg } from './SignedFile'
 
 type ReceivedValvePhotosEditorProps = {
   drafts: ReceivedValvePhotoDraft[]
@@ -83,7 +84,7 @@ export function ReceivedValvePhotosEditor({
         <div className="received-valves-photo-grid">
           {drafts.map((draft) => (
             <div key={draft.key} className="received-valves-image-preview">
-              <img src={draft.url} alt={draft.name} />
+              <SignedFileImg pathOrUrl={draft.url} alt={draft.name} />
               <div className="received-valves-image-meta">
                 <span>{draft.name}</span>
                 <button
