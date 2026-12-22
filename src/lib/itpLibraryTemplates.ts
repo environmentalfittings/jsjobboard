@@ -392,10 +392,41 @@ export type ItpLibraryTemplatePickerResult = {
   exactMatch: boolean
 }
 
+function sortPickerTemplates(
+  rows: ItpLibraryTemplateRow[],
+  jobType: string,
+  valveType: string,
+): ItpLibraryTemplateRow[] {
+  const matches: ItpLibraryTemplateRow[] = []
+  const sameJob: ItpLibraryTemplateRow[] = []
+  const other: ItpLibraryTemplateRow[] = []
+  for (const row of rows) {
+    if (row.job_type === jobType && row.valve_type === valveType) matches.push(row)
+    else if (row.job_type === jobType) sameJob.push(row)
+    else other.push(row)
+  }
+  const byDefaultThenName = (a: ItpLibraryTemplateRow, b: ItpLibraryTemplateRow) => {
+    if (a.is_default !== b.is_default) return a.is_default ? -1 : 1
+    return a.name.localeCompare(b.name)
+  }
+  matches.sort(byDefaultThenName)
+  sameJob.sort(
+    (a, b) => a.valve_type.localeCompare(b.valve_type) || byDefaultThenName(a, b),
+  )
+  other.sort(
+    (a, b) =>
+      a.job_type.localeCompare(b.job_type) ||
+      a.valve_type.localeCompare(b.valve_type) ||
+      byDefaultThenName(a, b),
+  )
+  return [...matches, ...sameJob, ...other]
+}
+
 /**
  * Templates for the ITP Valve template dropdown.
- * Prefer exact job+valve matches; if none exist (e.g. Check has no saved templates yet),
- * fall back to other saved templates for the same job type so users can still load one.
+ * Always returns every saved template, ordered as:
+ * exact job+valve matches (default first), other valve types for the same job,
+ * then templates for other job types.
  */
 export async function listItpLibraryTemplatesForPicker(options: {
   jobType: string
@@ -405,11 +436,9 @@ export async function listItpLibraryTemplatesForPicker(options: {
   const valveType = String(options.valveType ?? '').trim()
   if (!jobType || !valveType) return { rows: [], exactMatch: true }
 
-  const exact = await listItpLibraryTemplates({ jobType, valveType })
-  if (exact.length > 0) return { rows: exact, exactMatch: true }
-
-  const forJob = await listItpLibraryTemplates({ jobType })
-  return { rows: forJob, exactMatch: false }
+  const rows = sortPickerTemplates(await listItpLibraryTemplates(), jobType, valveType)
+  const exactMatch = rows.some((row) => row.job_type === jobType && row.valve_type === valveType)
+  return { rows, exactMatch }
 }
 
 /** Select option value that can identify a template across valve types with the same name. */
@@ -784,11 +813,14 @@ export async function applyLibraryTemplateAsync(
     templateName?: string | null
     /** Load a saved template stored under a different valve type (job-type fallback picker). */
     sourceValveType?: string | null
+    /** Load a saved template stored under a different job type. */
+    sourceJobType?: string | null
   },
 ): Promise<ApplyLibraryTemplateResult> {
+  const sourceJobType = String(options?.sourceJobType ?? '').trim() || plan.jobType
   const sourceValveType = String(options?.sourceValveType ?? '').trim() || plan.valveType
   try {
-    const stored = await loadItpLibraryTemplate(plan.jobType, sourceValveType, options?.templateName)
+    const stored = await loadItpLibraryTemplate(sourceJobType, sourceValveType, options?.templateName)
     if (stored && countIncludedInScope(stored.scope) > 0) {
       return {
         plan: applyScopeToPlan(plan, stored.scope, options),
