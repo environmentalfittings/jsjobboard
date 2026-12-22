@@ -333,7 +333,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
   }, [user?.id, username, employees])
 
   useEffect(() => {
-    if (!plan?.jobType || !plan.valveType?.trim()) {
+    if (!plan?.jobType) {
       setAvailableTemplates([])
       setTemplatesExactMatch(true)
       setSelectedTemplateValue('')
@@ -355,6 +355,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
         setSelectedTemplateValue((prev) => {
           const prevById = templates.find((row) => String(row.id) === prev)
           if (prevById) return String(prevById.id)
+          if (!plan.valveType?.trim()) return ''
           const prevParsed = parseTemplatePickerValue(prev)
           if (prevParsed) {
             const match = templates.find(
@@ -435,11 +436,15 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
       )
     }
     const visibleTemplates = availableTemplates.filter(templateMatchesSearch)
-    const matchTemplates = visibleTemplates.filter(
-      (row) => row.job_type === plan.jobType && row.valve_type === plan.valveType,
-    )
+    const planValveType = String(plan.valveType ?? '').trim()
+    const matchTemplates = planValveType
+      ? visibleTemplates.filter(
+          (row) => row.job_type === plan.jobType && row.valve_type === planValveType,
+        )
+      : []
     const sameJobTemplates = visibleTemplates.filter(
-      (row) => row.job_type === plan.jobType && row.valve_type !== plan.valveType,
+      (row) =>
+        row.job_type === plan.jobType && (!planValveType || row.valve_type !== planValveType),
     )
     const otherTemplates = visibleTemplates.filter((row) => row.job_type !== plan.jobType)
     const templateOptionLabel = (row: ItpLibraryTemplateRow) =>
@@ -482,6 +487,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
             <option value={selectedTemplateValue}>No templates match that search</option>
           ) : (
             <>
+              {!selectedTemplateValue ? <option value="">Select a template</option> : null}
               {matchTemplates.length > 0 ? (
                 <optgroup label="Matches this job">{renderTemplateOptions(matchTemplates)}</optgroup>
               ) : null}
@@ -497,7 +503,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
         <button
           type="button"
           className="button-primary"
-          disabled={applyingTemplate || templatesLoading}
+          disabled={applyingTemplate || templatesLoading || !selectedTemplateValue}
           onClick={applySelectedTemplate}
         >
           {applyingTemplate ? 'Applying…' : 'Load template'}
@@ -517,9 +523,11 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
         </Link>
         {!compact ? (
           <p className="itp-library-template-pick-hint">
-            {!templatesExactMatch && availableTemplates.length > 0
-              ? `No saved “${plan.valveType}” templates yet — pick any saved template below. Save a ${plan.valveType} template in the builder when ready.`
-              : 'Missing steps? Edit the saved template, then click Load template again on this ITP.'}
+            {!plan.valveType?.trim() && availableTemplates.length > 0
+              ? 'This job has no valve type yet — pick any saved template below.'
+              : !templatesExactMatch && availableTemplates.length > 0
+                ? `No saved “${plan.valveType}” templates yet — pick any saved template below. Save a ${plan.valveType} template in the builder when ready.`
+                : 'Missing steps? Edit the saved template, then click Load template again on this ITP.'}
           </p>
         ) : null}
       </div>

@@ -401,7 +401,7 @@ function sortPickerTemplates(
   const sameJob: ItpLibraryTemplateRow[] = []
   const other: ItpLibraryTemplateRow[] = []
   for (const row of rows) {
-    if (row.job_type === jobType && row.valve_type === valveType) matches.push(row)
+    if (valveType && row.job_type === jobType && row.valve_type === valveType) matches.push(row)
     else if (row.job_type === jobType) sameJob.push(row)
     else other.push(row)
   }
@@ -427,6 +427,7 @@ function sortPickerTemplates(
  * Always returns every saved template, ordered as:
  * exact job+valve matches (default first), other valve types for the same job,
  * then templates for other job types.
+ * A blank valve type still lists every template; "Matches this job" is empty.
  */
 export async function listItpLibraryTemplatesForPicker(options: {
   jobType: string
@@ -434,10 +435,10 @@ export async function listItpLibraryTemplatesForPicker(options: {
 }): Promise<ItpLibraryTemplatePickerResult> {
   const jobType = String(options.jobType ?? '').trim()
   const valveType = String(options.valveType ?? '').trim()
-  if (!jobType || !valveType) return { rows: [], exactMatch: true }
+  if (!jobType) return { rows: [], exactMatch: true }
 
   const rows = sortPickerTemplates(await listItpLibraryTemplates(), jobType, valveType)
-  const exactMatch = rows.some((row) => row.job_type === jobType && row.valve_type === valveType)
+  const exactMatch = Boolean(valveType) && rows.some((row) => row.job_type === jobType && row.valve_type === valveType)
   return { rows, exactMatch }
 }
 
