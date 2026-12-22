@@ -58,22 +58,31 @@ export function normalizeStoredJobCardField(raw: unknown): ItpJobCardFieldKey | 
   return undefined
 }
 
+const BASIC_INFO_JOB_CARD_LABELS: Record<string, ItpJobCardFieldKey> = {
+  customer: 'customer',
+  type: 'valve_type',
+  'valve type': 'valve_type',
+  size: 'size',
+  pressure: 'pressure_class',
+  'pressure class': 'pressure_class',
+  'body material': 'body_material',
+  material: 'body_material',
+  manufacturer: 'manufacturer',
+  'due date': 'due_date',
+  'valve id': 'valve_id',
+  po: 'po_number',
+  'purchase order': 'po_number',
+  'purchase order #': 'po_number',
+  'po / purchase order #': 'po_number',
+}
+
 export function inferJobCardField(label: string): ItpJobCardFieldKey | undefined {
   const text = String(label ?? '')
     .trim()
     .toLowerCase()
-    .replace(/[_/]+/g, ' ')
+    .replace(/\s+/g, ' ')
   if (!text) return undefined
-  if (/due\s*date/.test(text)) return 'due_date'
-  if (/pressure/.test(text)) return 'pressure_class'
-  if (/body\s*mat|material spec|^material$|body material|material/.test(text)) return 'body_material'
-  if (/^customer$|customer name/.test(text)) return 'customer'
-  if (/^size$|valve size/.test(text)) return 'size'
-  if (/valve\s*type|^type$/.test(text)) return 'valve_type'
-  if (/manufactur|^mfr$/.test(text)) return 'manufacturer'
-  if (/valve\s*id|\bwo\b|work order/.test(text)) return 'valve_id'
-  if (/\bpo\b|purchase order/.test(text)) return 'po_number'
-  return undefined
+  return BASIC_INFO_JOB_CARD_LABELS[text]
 }
 
 export type ItpMeasFieldDef = {

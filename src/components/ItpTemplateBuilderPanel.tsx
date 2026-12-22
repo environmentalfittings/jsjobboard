@@ -31,6 +31,7 @@ import {
 } from '../constants/finishCellColors'
 import { VALVE_TYPES } from '../constants/jobLookups'
 import { loadLookupOptionsMap } from '../lib/lookupValues'
+import { supabase } from '../lib/supabase'
 import { useCompanyWorkflow } from '../hooks/useCompanyWorkflow'
 import {
   defaultAreaForSection,
@@ -712,6 +713,7 @@ export function ItpTemplateBuilderPanel({
   const pendingTemplateNameRef = useRef<string | null | undefined>(undefined)
   const appliedFocusKeyRef = useRef<string | null>(null)
   const [savedRows, setSavedRows] = useState<ItpLibraryTemplateRow[]>([])
+  const [jobValveTypes, setJobValveTypes] = useState<string[] | null>(null)
   const [loading, setLoading] = useState(false)
   const [catalogLoading, setCatalogLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -971,6 +973,30 @@ export function ItpTemplateBuilderPanel({
     })()
     void refreshSavedList()
     void refreshCatalog()
+    void (async () => {
+      try {
+        const types = new Set<string>()
+        const pageSize = 1000
+        let from = 0
+        for (;;) {
+          const { data, error } = await supabase
+            .from('valves')
+            .select('valve_type')
+            .range(from, from + pageSize - 1)
+          if (error) throw error
+          const rows = data ?? []
+          for (const row of rows) {
+            const vt = String(row.valve_type ?? '').trim()
+            if (vt) types.add(vt)
+          }
+          if (rows.length < pageSize) break
+          from += pageSize
+        }
+        setJobValveTypes([...types])
+      } catch {
+        setJobValveTypes([])
+      }
+    })()
   }, [refreshSavedList, refreshCatalog])
 
   const loadTemplate = useCallback(
@@ -2889,6 +2915,13 @@ export function ItpTemplateBuilderPanel({
                         <td>{row.valve_type}</td>
                         <td>
                           <strong>{row.name}</strong>
+                          {jobValveTypes &&
+                          !(VALVE_TYPES as readonly string[]).includes(row.valve_type) &&
+                          !jobValveTypes.some(
+                            (vt) => vt.toLowerCase() === row.valve_type.trim().toLowerCase(),
+                          ) ? (
+                            <span className="itp-template-no-jobs-match">No jobs match</span>
+                          ) : null}
                         </td>
                         <td>{row.is_default ? 'Yes' : '—'}</td>
                         <td>{items}</td>

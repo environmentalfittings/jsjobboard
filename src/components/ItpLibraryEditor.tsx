@@ -179,6 +179,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
   const [saving, setSaving] = useState(false)
   const [plan, setPlan] = useState<ItpLibraryPlanPayload | null>(null)
   const [isPersisted, setIsPersisted] = useState(false)
+  const [appliedTemplateSource, setAppliedTemplateSource] = useState<'saved' | 'builtin' | null>(null)
   const [qualityTeamLevel, setQualityTeamLevel] = useState<QualityTeamLevel>('none')
   const [scopeMinimized, setScopeMinimized] = useState(false)
   const [hasLegacyInspection, setHasLegacyInspection] = useState(false)
@@ -271,6 +272,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
         if (cancelled) return
         setPlan(result.plan)
         setIsPersisted(!result.isNew)
+        setAppliedTemplateSource(result.appliedTemplateSource)
         setDirty(false)
         setSaveHint(result.isNew ? 'idle' : 'saved')
         {
@@ -381,6 +383,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
             )
             if (byName) return String(byName.id)
           }
+          if (!exactMatch) return ''
           const preferred =
             templates.find(
               (row) =>
@@ -394,10 +397,9 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
                 row.name === 'Default' &&
                 row.valve_type === plan.valveType,
             ) ??
-            templates.find((row) => row.job_type === plan.jobType && row.is_default) ??
-            templates.find((row) => row.job_type === plan.jobType && row.name === 'Default') ??
-            templates.find((row) => row.job_type === plan.jobType) ??
-            templates[0] ??
+            templates.find(
+              (row) => row.job_type === plan.jobType && row.valve_type === plan.valveType,
+            ) ??
             null
           return preferred ? String(preferred.id) : ''
         })
@@ -493,7 +495,13 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
             <option value={selectedTemplateValue}>No templates match that search</option>
           ) : (
             <>
-              {!selectedTemplateValue ? <option value="">Select a template</option> : null}
+              {!selectedTemplateValue ? (
+                <option value="">
+                  {!templatesExactMatch && plan.valveType?.trim()
+                    ? '— Choose a template —'
+                    : 'Select a template'}
+                </option>
+              ) : null}
               {matchTemplates.length > 0 ? (
                 <optgroup label="Matches this job">{renderTemplateOptions(matchTemplates)}</optgroup>
               ) : null}
@@ -527,13 +535,16 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
         >
           Edit in template builder
         </Link>
-        {!compact ? (
+        {!templatesExactMatch && plan.valveType?.trim() ? (
+          <p className="itp-library-template-pick-notice">
+            No template saved for {plan.valveType}. This ITP is using the built-in checklist. Pick a
+            template below or add one in the builder.
+          </p>
+        ) : !compact ? (
           <p className="itp-library-template-pick-hint">
             {!plan.valveType?.trim() && availableTemplates.length > 0
               ? 'This job has no valve type yet — pick any saved template below.'
-              : !templatesExactMatch && availableTemplates.length > 0
-                ? `No saved “${plan.valveType}” templates yet — pick any saved template below. Save a ${plan.valveType} template in the builder when ready.`
-                : 'Missing steps? Edit the saved template, then click Load template again on this ITP.'}
+              : 'Missing steps? Edit the saved template, then click Load template again on this ITP.'}
           </p>
         ) : null}
       </div>
@@ -775,6 +786,14 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
 
     const scopeChanged = scopeFingerprintDirty(plan)
     const fromAuto = Boolean(options?.fromAuto)
+    const usingBuiltinChecklist =
+      !isPersisted &&
+      (appliedTemplateSource === 'builtin' ||
+        (!plan.scopeTemplateName && appliedTemplateSource !== 'saved'))
+
+    if (!fromAuto && usingBuiltinChecklist) {
+      if (!window.confirm('Use the built-in checklist for this job?')) return
+    }
 
     if (scopeChanged) {
       if (!isQcScopeEditor) {
@@ -1717,6 +1736,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
           ...filled,
           scopeTemplateName: applied.templateName,
         }
+        setAppliedTemplateSource(applied.templateName ? 'saved' : 'builtin')
         updatePlan(() => next)
         showToast(
           applied.templateName

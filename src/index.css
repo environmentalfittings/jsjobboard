@@ -18317,6 +18317,18 @@ textarea.modal-status-select {
   color: var(--muted, #64748b);
 }
 
+.itp-library-template-pick-notice {
+  flex: 1 0 100%;
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  font-size: 0.82rem;
+  line-height: 1.35;
+  color: #854d0e;
+  background: #fef9c3;
+  border: 1px solid #facc15;
+  border-radius: 6px;
+}
+
 .itp-library-legacy-banner {
   margin: 0;
 }
@@ -22601,6 +22613,20 @@ body.shop-tv-fullscreen-active .page-content {
   font-style: italic;
   text-align: center;
   padding: 16px 10px !important;
+}
+
+.itp-template-no-jobs-match {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: #b91c1c;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  vertical-align: middle;
 }
 
 .itp-template-saved-open-btn {
