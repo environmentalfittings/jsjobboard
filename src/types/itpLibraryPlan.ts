@@ -120,6 +120,8 @@ export type ItpLibraryItemExec = {
   holdSignedOffAt: string | null
   holdSignedOffByUserId: string | null
   holdSignedOffByName: string | null
+  /** When the line was checked off. */
+  checkedOffAt: string | null
   subDone: Record<string, boolean>
   /** Required when flagged — why the technician raised this issue. */
   flagReason: string
@@ -325,6 +327,7 @@ export function emptyItemExec(): ItpLibraryItemExec {
     holdSignedOffAt: null,
     holdSignedOffByUserId: null,
     holdSignedOffByName: null,
+    checkedOffAt: null,
     subDone: {},
     flagReason: '',
     flagPhotos: [],
@@ -696,6 +699,9 @@ function normalizeExec(raw: unknown): ItpLibraryItemExec {
       : null,
     holdSignedOffByName: (o as { holdSignedOffByName?: unknown }).holdSignedOffByName
       ? String((o as { holdSignedOffByName?: unknown }).holdSignedOffByName)
+      : null,
+    checkedOffAt: (o as { checkedOffAt?: unknown }).checkedOffAt
+      ? String((o as { checkedOffAt?: unknown }).checkedOffAt)
       : null,
     subDone,
     flagReason: String((o as { flagReason?: unknown }).flagReason ?? ''),

@@ -584,8 +584,100 @@ function gFields(item: ItpTravelerReportItem): GField[] {
     })
 }
 
+function gCheckOffDate(item: ItpTravelerReportItem | undefined) {
+  return fmtDate(item?.checkedOffAt || item?.holdSignedOffAt)
+}
+
 function gTech(item: ItpTravelerReportItem) {
-  return `<div class="tech"><span><b>Tech Initials:</b> ${esc(item.techInitials?.trim() ?? '')}</span></div>`
+  const date = gCheckOffDate(item)
+  return `<div class="tech"><span><b>Tech Initials:</b> ${esc(item.techInitials?.trim() ?? '')}${
+    date ? ` &nbsp; <b>Date:</b> ${esc(date)}` : ''
+  }</span></div>`
+}
+
+function gYesNoLabel(label: string) {
+  const t = label.trim()
+  return t.endsWith('?') ? t : `${t}?`
+}
+
+function gQaQuestions(item: ItpTravelerReportItem | undefined) {
+  if (!item) return ''
+  const rows = gFields(item)
+    .filter((f) => f.type === 'yes_no')
+    .map((f) => `<div class="q"><b>${esc(gYesNoLabel(f.label))}</b><span>${esc(f.value)}</span></div>`)
+  return `<div class="qa">${rows.join('')}</div>`
+}
+
+function isTestQaStep(item: ItpTravelerReportItem) {
+  return item.ref === 'Test QA' || item.name === 'Test area QA check'
+}
+
+function isShippingStep(item: ItpTravelerReportItem) {
+  return item.ref === 'Shipping'
+}
+
+function isFinalQcStep(item: ItpTravelerReportItem) {
+  return item.ref === 'Final QC'
+}
+
+function gQualityAssurance(all: ItpTravelerReportItem[]) {
+  const testQa = all.find(isTestQaStep)
+  if (!testQa) return ''
+  const shipping = all.find(isShippingStep)
+  const finalQc = all.find(isFinalQcStep)
+  const paintColor = shipping ? gFields(shipping).find((f) => f.label.trim().toLowerCase() === 'paint color') : undefined
+  const paintMils = shipping
+    ? gFields(shipping).find((f) => /paint coverage/i.test(f.label))
+    : undefined
+  const shippingBlock = shipping
+    ? `<div class="box"><div class="qh">Shipping Area</div>${gQaQuestions(shipping)}${
+        paintColor ? kv('Paint color', paintColor.value) : ''
+      }${paintMils ? kv(paintMils.label, paintMils.value) : ''}${gTech(shipping)}</div>`
+    : ''
+  const finalBlock = finalQc
+    ? `${bar('Final Inspection')}<div class="box">${gQaQuestions(finalQc)}${gTech(finalQc)}</div>`
+    : ''
+  return `${bar('Quality Assurance')}<div class="box"><div class="qh">Test Area</div>${gQaQuestions(testQa)}${gTech(
+    testQa,
+  )}</div>${shippingBlock}${finalBlock}`
+}
+
+function isVrTraveler(all: ItpTravelerReportItem[]) {
+  return all.some((it) => it.name === 'Setting and testing') && all.some((it) => it.name === 'Repair plate and VR stamp applied')
+}
+
+function gVrChecklist(all: ItpTravelerReportItem[]) {
+  if (!isVrTraveler(all)) return ''
+  const byName = (name: string) => all.find((it) => it.name === name)
+  const rows: Array<{ stage: string; items: ItpTravelerReportItem[] }> = [
+    { stage: 'Original name plate', items: [byName('Receive valve and record original data plate')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'Preliminary test', items: [byName('Preliminary (pre) test')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'Disassembly', items: [byName('Disassembly')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'Cleaning', items: [byName('Cleaning')].filter(Boolean) as ItpTravelerReportItem[] },
+    {
+      stage: 'Critical inspection',
+      items: all.filter((it) => it.name.startsWith('Critical inspection')),
+    },
+    { stage: 'Machining verified', items: [byName('Machining verified')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'Part replacement', items: [byName('Part replacement')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'Lapping & grinding', items: [byName('Lapping / grinding')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'Reassembly', items: [byName('Reassembly')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'Setting & testing', items: [byName('Setting and testing')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'Locking & sealing', items: [byName('Locking and sealing')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'Repair nameplate', items: [byName('Repair plate and VR stamp applied')].filter(Boolean) as ItpTravelerReportItem[] },
+    { stage: 'VR stamp applied', items: [byName('Repair plate and VR stamp applied')].filter(Boolean) as ItpTravelerReportItem[] },
+  ]
+  const body = rows
+    .map((row) => {
+      const initials = Array.from(
+        new Set(row.items.map((it) => it.techInitials?.trim()).filter((x): x is string => Boolean(x))),
+      ).join('/')
+      const dates = row.items.map((it) => gCheckOffDate(it)).filter(Boolean)
+      const date = dates[dates.length - 1] ?? ''
+      return `<tr><td>${esc(row.stage)}</td><td>${esc(initials)}</td><td>${esc(date)}</td></tr>`
+    })
+    .join('')
+  return `${bar('Final Inspection Checklist')}<div class="box"><table class="pt"><thead><tr><th>Stage</th><th>Tech Initials</th><th>Date</th></tr></thead><tbody>${body}</tbody></table></div>`
 }
 
 /** Job-card value for a basic-information label, used when the tech left the field empty. */
@@ -699,9 +791,17 @@ function buildGenericBody(sections: GenericSections, options: JsTravelerReportOp
       partsPlaced = true
     }
     out.push(`<div class="bar sec">${esc(section.secTitle || 'Steps')}</div>`)
-    for (const it of items) if (it.id !== 'parts_order') out.push(gStep(it))
+    for (const it of items) {
+      if (it.id === 'parts_order') continue
+      if (all.some(isTestQaStep) && (isTestQaStep(it) || isShippingStep(it) || isFinalQcStep(it))) continue
+      out.push(gStep(it))
+    }
   }
   if (!partsPlaced) out.push(partsOrdered(parts))
+  const qa = gQualityAssurance(all)
+  if (qa) out.push(qa)
+  const vr = gVrChecklist(all)
+  if (vr) out.push(vr)
   out.push(gImages(all, basic))
   return out.join('\n')
 }

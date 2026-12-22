@@ -109,6 +109,7 @@ export function toggleItemExecDone(
         holdSignedOffAt: null,
         holdSignedOffByUserId: null,
         holdSignedOffByName: null,
+        checkedOffAt: null,
       },
     }
   }
@@ -125,12 +126,13 @@ export function toggleItemExecDone(
           holdSignedOffAt: new Date().toISOString(),
           holdSignedOffByUserId: options.signerUserId,
           holdSignedOffByName: options.signerName || 'QC',
+          checkedOffAt: new Date().toISOString(),
         },
       }
     }
     return { exec: { ...stamped, done: false, holdPending: true } }
   }
-  return { exec: { ...stamped, done: true, holdPending: false } }
+  return { exec: { ...stamped, done: true, holdPending: false, checkedOffAt: new Date().toISOString() } }
 }
 
 /** Resolve the field list to render (configured list, else legacy triple). */

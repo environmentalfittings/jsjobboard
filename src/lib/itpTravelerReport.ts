@@ -52,6 +52,8 @@ export type ItpTravelerReportItem = {
   done: boolean
   result: string
   techInitials: string
+  checkedOffAt: string | null
+  holdSignedOffAt: string | null
   notes: string
   requirePicture: boolean
   pictureLabel: string
@@ -134,6 +136,8 @@ export function buildItpTravelerReport(plan: ItpLibraryPlanPayload): {
       done: Boolean(exec.done),
       result: String(exec.result ?? '').trim(),
       techInitials: String(exec.techInitials ?? '').trim(),
+      checkedOffAt: exec.checkedOffAt ? String(exec.checkedOffAt) : null,
+      holdSignedOffAt: exec.holdSignedOffAt ? String(exec.holdSignedOffAt) : null,
       notes,
       requirePicture,
       pictureLabel: item.sel.pictureLabel.trim() || 'Photos',

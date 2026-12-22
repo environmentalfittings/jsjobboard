@@ -442,6 +442,7 @@ export function ItpTravelerStepModal({
         holdSignedOffAt: null,
         holdSignedOffByUserId: null,
         holdSignedOffByName: null,
+        checkedOffAt: null,
       }))
       return
     }
@@ -485,6 +486,7 @@ export function ItpTravelerStepModal({
               holdSignedOffAt: new Date().toISOString(),
               holdSignedOffByUserId: signerUserId,
               holdSignedOffByName: signerName || 'QC',
+              checkedOffAt: new Date().toISOString(),
             },
             signerName,
           ),
@@ -495,7 +497,12 @@ export function ItpTravelerStepModal({
       return
     }
 
-    setExec((prev) => stampLoggedInTech({ ...prev, done: true, holdPending: false }, signerName))
+    setExec((prev) =>
+      stampLoggedInTech(
+        { ...prev, done: true, holdPending: false, checkedOffAt: new Date().toISOString() },
+        signerName,
+      ),
+    )
   }
 
   const addFieldPhotos = async (fieldId: string, fileList: FileList | null) => {
@@ -1791,7 +1798,11 @@ export function ItpTravelerStepModal({
 
           <p className="itp-traveler-step-tech">
             {exec.done || exec.holdPending
-              ? `Checked by ${exec.techInitials || signerName}`
+              ? `Checked by ${exec.techInitials || signerName}${
+                  exec.checkedOffAt || exec.holdSignedOffAt
+                    ? ` · ${new Date(exec.checkedOffAt || exec.holdSignedOffAt || '').toLocaleString()}`
+                    : ''
+                }`
               : `Tech: ${signerName || 'logged-in user'} (recorded when the line is checked)`}
           </p>
 

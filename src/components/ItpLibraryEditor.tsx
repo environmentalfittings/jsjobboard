@@ -1443,6 +1443,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
               holdSignedOffAt: null,
               holdSignedOffByUserId: null,
               holdSignedOffByName: null,
+              checkedOffAt: null,
             },
           },
         }
@@ -1462,6 +1463,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
                 holdSignedOffAt: new Date().toISOString(),
                 holdSignedOffByUserId: user?.id ?? null,
                 holdSignedOffByName: who,
+                checkedOffAt: new Date().toISOString(),
               },
             },
           }
@@ -1479,7 +1481,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
         ...prev,
         exec: {
           ...prev.exec,
-          [itemId]: { ...exec, done: true, holdPending: false },
+          [itemId]: { ...exec, done: true, holdPending: false, checkedOffAt: new Date().toISOString() },
         },
       }
     })

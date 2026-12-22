@@ -74,28 +74,28 @@ def comps(names):
     return out
 PMI_MAT_CAT = "itp_traveler:pmi_materials"
 
-def mat_part(label):
+def mat_part(label, required=True):
     """Shared PMI materials lookup dropdown (grows as techs enter new grades)."""
     return {
         "label": label,
         "type": "dropdown",
         "options": [],
-        "required": True,
+        "required": required,
         "optionSource": "lookup",
         "lookupCategory": PMI_MAT_CAT,
         "followUpWhen": "Other",
         "followUpLabel": "Material grade",
     }
 
-def mat_id(parts):
-    # Material IDs always required (shared PMI materials dropdown).
+def mat_id(parts, required=True, area="Teardown"):
+    # Material IDs always required (shared PMI materials dropdown), except relief valves.
     # PMI report upload only when "PMI required?" = Yes.
     return step(
         "receipt",
-        "Teardown",
+        area,
         "Material identification",
         "Material ID",
-        [mat_part(p) for p in parts]
+        [mat_part(p, required) for p in parts]
         + [
             "PMI required ? !",
             {
@@ -211,8 +211,94 @@ def back():
               "Is the valve complete and ready for delivery to the customer ?", "QA/QC documents @"], hold=True),
     ]
 
-def std(spec_steps, mat=GEN_MAT, cavity=False, weld_extra=()):
-    return front(mat) + spec_steps + weld_gate(weld_extra) + test_block(cavity) + back()
+def test_qa_step(questions):
+    return step("testing", "Testing", "Test area QA check", "Test QA", questions, key="test_qa")
+
+# Twinseal shipping / final inspection wording, also used by the other valve templates.
+TS_BACK = [
+    step("final", "Painting", "Paint, tag and prepare for shipping", "Shipping", [
+        "Did all information come over with valve including QA/QC traveler, PMI, etc. ?",
+        "Is the valve tagged with all of the correct information for the valve ?",
+        "Are flange protectors securely attached to the valve ?",
+        "Does valve have adequate paint coverage and all necessary parts taped off ?",
+        "Was acid detecting paint used ?",
+        "Is valve secured and banded for shipping ?",
+        "Paint color", "Paint coverage (mils)"],
+        photo=("After photos", 1, 8)),
+    step("final", "Testing", "Final inspection", "Final QC", [
+        "Are all paperwork requirements, documentation requirements, and customer requirements completed ?",
+        "Does valve contain any visual defects prior to shipping ?",
+        "Is the valve complete and ready for delivery to the customer ?", "QA/QC documents @"], hold=True),
+]
+
+QA_CORE = [
+    "Is valve properly stamped with work order and serial number ?",
+    "Is the repair month and year stamped on the flange ?",
+    "Is the information on the QA/QC card correct and filled out completely ?",
+    "If exotic material valve, was PMI done and is it attached to the traveler ?",
+    "If dye penetrant, heat treat, or other NDE was performed, are the results attached to the traveler ?",
+    "Does bolting have no more than 2-4 threads sticking out of each side ?",
+    "Is the proper bolting used for the valve ?",
+]
+QA_CLOSE = [
+    "Does valve operate in accordance with JS specs ?",
+    "Did valve pass testing and was it documented on the test log ?",
+    "Is valve in accordance with the customer requirements on the work order ?",
+]
+QA_LUBE_PLUG = QA_CORE + [
+    "Was the valve re-greased after testing ?",
+] + QA_CLOSE + [
+    "Were bolts torqued after testing ?",
+]
+QA_NONLUBE_PLUG = QA_CORE + QA_CLOSE + [
+    "Were bolts torqued after testing ?",
+    "Is the sleeve protruding into the bore of the valve ?",
+    "Are there any Teflon shavings or Durcoseal in the ports ?",
+    "Does the sleeve appear to be cut ?",
+    "Is there adequate plug height for field adjustment ?",
+]
+QA_ORBIT = QA_CORE + QA_CLOSE
+QA_PISTON_CHECK = QA_CORE + QA_CLOSE
+QA_PSEAL_CHECK = QA_CORE + QA_CLOSE
+QA_PSEAL_GATE = QA_CORE + [
+    "Is the stem within acceptable range when closed (flush to no more than 2 threads) ?",
+] + QA_CLOSE
+QA_GATE = QA_CORE + [
+    "Is the stem within acceptable range when closed (flush to no more than 2 threads) ?",
+] + QA_CLOSE
+QA_GLOBE = QA_CORE + QA_CLOSE
+QA_PIPELINE_GATE = QA_CORE + [
+    "Is the stem within acceptable range when closed (flush to no more than 2 threads) ?",
+] + QA_CLOSE
+QA_ANGLE_GLOBE = QA_CORE + QA_CLOSE + [
+    "Has the valve stem been checked for proper orientation ?",
+]
+QA_CHECK = QA_CORE + QA_CLOSE
+QA_BALL = QA_CORE + QA_CLOSE + [
+    "Has the valve stem been checked for proper orientation ?",
+]
+QA_WEDGE_PLUG = QA_CORE + [
+    "Does the valve operate smoothly ?",
+] + QA_CLOSE + [
+    "If purge piping was installed, is weld map of fittings attached ?",
+    "Were bolts torqued after testing ?",
+]
+QA_DELAYED_COKER = QA_CORE + QA_CLOSE + [
+    "Were bolts torqued after testing ?",
+]
+VR_MAT = [
+    "Body", "Bonnet", "Gaskets", "Compression Screw", "Compression Jam Nut", "Nozzle", "Spring",
+    "Spring Washer", "Spindle", "Disc", "Disc Holder", "Nozzle Ring", "Nozzle Ring Pin", "Guide",
+    "Guide Ring", "Guide Ring Pin", "Bellows", "Cap",
+]
+
+def std(spec_steps, mat=GEN_MAT, cavity=False, weld_extra=(), qa=None):
+    steps = front(mat) + spec_steps + weld_gate(weld_extra) + test_block(cavity)
+    if qa:
+        steps.append(test_qa_step(qa))
+    # Valve templates use the Twinseal shipping / final inspection wording.
+    steps += TS_BACK
+    return steps
 
 I, A = "inspection", "assembly"
 T = {}
@@ -225,7 +311,7 @@ T["a"] = ("Lubricated Plug Valve", "repair", "Lubricated Plug", std([
     step(I, "Fitting", "Plug inspection and fitting", "Plug",
          ["Plug Dimension A", "Plug Dimension B", "Plug Dimension C", "Was plug welded ?", "Was valve lapped ?",
           "Visual defects on the plug ~"]),
-    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)], qa=QA_LUBE_PLUG))
 
 KIT = "Kit type | Standard | Standard Fire Safe | HF | HF Fire Safe | Four Way"
 T["b"] = ("Non Lubricated Plug Valve", "repair", "Non Lubricated Plug", std([
@@ -237,7 +323,7 @@ T["b"] = ("Non Lubricated Plug Valve", "repair", "Non Lubricated Plug", std([
     step(A, "Assembly", "Plug fitting and assembly", "Assembly",
          ["Plug Dimension A", "Plug Dimension B", "Top cap fastener torque", "Adjuster fastener torque",
           "Was Loctite applied to top cap fasteners ?", "Was valve put in oven ?", "Oven temp", "Oven duration"]
-         + ACT + ["Gasket area surface finish", "Plug surface finish"])]))
+         + ACT + ["Gasket area surface finish", "Plug surface finish"])], qa=QA_NONLUBE_PLUG))
 
 T["c"] = ("Orbit Valve", "repair", "ORBIT", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", GASKET + STUDS + PACKING3),
@@ -246,7 +332,7 @@ T["c"] = ("Orbit Valve", "repair", "ORBIT", std([
          comps(["Body", "Bonnet", "Core", "Core Guides", "Seat", "Stem (1 piece)", "Stem (2 piece)", "Guide Pin",
                 "Back Seat", "Packing Injector", "Drive Nut", "Drive Nut Bearings"])),
     step(I, "Fitting", "Seat record", "Seat", ["Seat type", "Seat dimension", "Seat pocket dimension"]),
-    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)], qa=QA_ORBIT))
 
 T["d"] = ("Piston Check", "repair", "Check", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record",
@@ -255,14 +341,14 @@ T["d"] = ("Piston Check", "repair", "Check", std([
     step(I, "Fitting", "Spring record", "Spring",
          ["Does valve have a spring ?", "Spring material", "Diameter of wire", "Number of coils", "End type",
           "Spring ID", "Spring length", "Uncompressed length"]),
-    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)], qa=QA_PISTON_CHECK))
 
 T["f"] = ("Pressure Seal Check Valve", "repair", "Check", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", SEALRING + STUDS),
     step(I, "Teardown", "Critical dimensions", "Dimensions", flange()),
     step(I, "Fitting", "Disc and ring fitting", "Fitting", DISC_FIT),
     step(I, "Machine 1", "Pressure seal area", "Pressure Seal", PSEAL),
-    step(A, "Assembly", "Assemble and torque", "Torque", PSEAL_TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", PSEAL_TORQUE)], qa=QA_PSEAL_CHECK))
 
 T["g"] = ("Pressure Seal Gate Valve", "repair", "Gate", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", SEALRING + STUDS),
@@ -273,7 +359,7 @@ T["g"] = ("Pressure Seal Gate Valve", "repair", "Gate", std([
          ["Wedge type | Solid | Flex | Parallel", "Wedge material", "Overlay material", "Ring material",
           "Polish wedge ?", "Polish rings ?", "Were new rings made ?"]),
     step(I, "Machine 1", "Pressure seal area", "Pressure Seal", PSEAL),
-    step(A, "Assembly", "Assemble and torque", "Torque", PSEAL_TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", PSEAL_TORQUE)], qa=QA_PSEAL_GATE))
 
 T["h"] = ("Pressure Seal Globe Valve", "repair", "Globe", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", SEALRING + STUDS),
@@ -282,7 +368,7 @@ T["h"] = ("Pressure Seal Globe Valve", "repair", "Globe", std([
     step(I, "Fitting", "Bushing, backseat and packing", "Packing", BUSH),
     step(I, "Fitting", "Globe and ring fitting", "Fitting", GLOBE_FIT),
     step(I, "Machine 1", "Pressure seal area", "Pressure Seal", PSEAL),
-    step(A, "Assembly", "Assemble and torque", "Torque", PSEAL_TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", PSEAL_TORQUE)], qa=QA_GLOBE))
 
 # ---- Twinseal: inspection findings unlock the repair routes ----
 def part_route(part, key, dims):
@@ -326,21 +412,6 @@ TS_TEST_QA = step("testing", "Testing", "Test area QA check", "Test QA", [
     "Did valve pass testing and was it documented on the test log ?",
     "Is valve in accordance with the customer requirements on the work order ?",
     "Were bolts torqued after testing ?"])
-TS_BACK = [
-    step("final", "Painting", "Paint, tag and prepare for shipping", "Shipping", [
-        "Did all information come over with valve including QA/QC traveler, PMI, etc. ?",
-        "Is the valve tagged with all of the correct information for the valve ?",
-        "Are flange protectors securely attached to the valve ?",
-        "Does valve have adequate paint coverage and all necessary parts taped off ?",
-        "Was acid detecting paint used ?",
-        "Is valve secured and banded for shipping ?",
-        "Paint color", "Paint coverage (mils)"],
-        photo=("After photos", 1, 8)),
-    step("final", "Testing", "Final inspection", "Final QC", [
-        "Are all paperwork requirements, documentation requirements, and customer requirements completed ?",
-        "Does valve contain any visual defects prior to shipping ?",
-        "Is the valve complete and ready for delivery to the customer ?", "QA/QC documents @"], hold=True),
-]
 
 T["i"] = ("Twinseal", "repair", "Twinseal", keyed("jt",
     front(TS_MAT, receive_fields=TS_RECEIVE, photo=("Before photos", 4, 8), parts=TS_PARTS) + [
@@ -416,7 +487,7 @@ T["j"] = ("Pipeline Gate", "repair", "Pipeline Gate", std([
           "Pocket A spring landing to back of pocket",
           "Seat pocket B", "Pocket B as-found OD", "Pocket B repaired OD", "Pocket B depth",
           "Pocket B spring landing to back of pocket", "Pocket to pocket spring landing"]),
-    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)], cavity=True))
+    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)], cavity=True, qa=QA_PIPELINE_GATE))
 
 T["k"] = ("Angle Globe Valve", "repair", "Globe", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", GASKET + STUDS),
@@ -425,13 +496,13 @@ T["k"] = ("Angle Globe Valve", "repair", "Globe", std([
     step(I, "Machine 1", "Stem dimensions", "Stem", STEM),
     step(I, "Fitting", "Bushing, backseat and packing", "Packing", BUSH),
     step(I, "Fitting", "Globe and ring fitting", "Fitting", GLOBE_FIT),
-    step(A, "Assembly", "Assemble", "Assembly")]))
+    step(A, "Assembly", "Assemble", "Assembly")], qa=QA_ANGLE_GLOBE))
 
 T["l"] = ("Check Valve", "repair", "Check", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", GASKET + STUDS),
     step(I, "Teardown", "Critical dimensions", "Dimensions", flange()),
     step(I, "Fitting", "Disc and ring fitting", "Fitting", DISC_FIT),
-    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)], qa=QA_CHECK))
 
 T["m"] = ("Gate Valve", "repair", "Gate", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", GASKET + STUDS),
@@ -441,7 +512,7 @@ T["m"] = ("Gate Valve", "repair", "Gate", std([
     step(I, "Fitting", "Wedge and ring fitting", "Fitting",
          ["Wedge type | Solid | Flex", "Wedge material", "Overlay material", "Ring material", "Polish wedge ?",
           "Polish rings ?", "Were new rings made ?"]),
-    step(A, "Assembly", "Assemble and torque", "Torque", ACT + TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", ACT + TORQUE)], qa=QA_GATE))
 
 T["n"] = ("Globe Valve", "repair", "Globe", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", GASKET + STUDS),
@@ -449,7 +520,7 @@ T["n"] = ("Globe Valve", "repair", "Globe", std([
     step(I, "Machine 1", "Stem dimensions", "Stem", STEM),
     step(I, "Fitting", "Bushing, backseat and packing", "Packing", BUSH),
     step(I, "Fitting", "Globe and ring fitting", "Fitting", GLOBE_FIT),
-    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)], qa=QA_GLOBE))
 
 T["o"] = ("Ball Valve", "repair", "Ball Valve", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", GASKET + STUDS + PACKING3),
@@ -464,7 +535,7 @@ T["o"] = ("Ball Valve", "repair", "Ball Valve", std([
     step(I, "Machine 1", "Seat pockets", "Pockets",
          ["Pocket A - was O-ring groove weld repaired ?", "Pocket A depth",
           "Pocket B - was O-ring groove weld repaired ?", "Pocket B depth"]),
-    step(A, "Assembly", "Assemble", "Assembly")], cavity=True))
+    step(A, "Assembly", "Assemble", "Assembly")], cavity=True, qa=QA_BALL))
 
 T["p"] = ("Wedge Plug", "repair", "Wedgeplug", std([
     step(I, "Teardown", "Parts and bolting record", "Parts Record", STUDS + PACKING3),
@@ -474,7 +545,7 @@ T["p"] = ("Wedge Plug", "repair", "Wedgeplug", std([
     step(I, "Fitting", "Plug inspection and fitting", "Plug",
          ["Plug Dimension A", "Plug taper", "Plug hardness", "Was plug welded ?", "Was valve lapped ?",
           "Visual defects on the plug ~"]),
-    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)]))
+    step(A, "Assembly", "Assemble and torque", "Torque", TORQUE)], qa=QA_WEDGE_PLUG))
 
 def tq5(name): return [f"{name} torque {p}%" for p in (20, 40, 60, 80, 100)]
 def ring(x): return [f"Ring {x} material", f"Was ring {x} replaced ?", f"Ring {x} OD", f"Ring {x} ID", f"Ring {x} length"]
@@ -491,7 +562,7 @@ T["q"] = ("Delayed Coker - Isolation Ball Valve", "repair", "Delayed Coker Isola
     step(A, "Assembly", "Assemble and torque", "Torque",
          tq5("Body end") + tq5("Stem bushing") + tq5("Bracket / body bolting") + tq5("Packing gland")
          + tq5("Bracket / actuator bolting"))],
-    weld_extra=["Purging - label each purge with color, size and flange position ~"]))
+    weld_extra=["Purging - label each purge with color, size and flange position ~"], qa=QA_DELAYED_COKER))
 
 # ---- Relief valves ----
 PRV_BASIC = ["Customer", "Purchase Order #", "Customer ID", "Tag #", "Location ID", "Manufacturer", "Manufacturer SN",
@@ -511,8 +582,10 @@ def oem(names):
     for n in names: out += [f"{n} - OEM", f"{n} - As found"]
     return out
 T["r"] = ("Relief Valve - VR", "repair", "Relief Valve", [
-    step("receipt", "PRV Teardown", "Receive valve and record original data plate", "Data Plate", PRV_BASIC,
+    step("receipt", "PRV Teardown", "Receive valve and record original data plate", "Data Plate",
+         PRV_BASIC + ["Modification required ?", "Valve condition", "Junked reason"],
          photo=("As-found condition photos", 4, 8)),
+    mat_id(VR_MAT, required=False, area="PRV Teardown"),
     step("receipt", "PRV Teardown", "Preliminary (pre) test", "Pre-Test",
          RECEIPT_INSP + ["Valve disassembled ?", "Broken spring ?",
           "Reason for test | Customer Request | Valve Leaking | Valve Stuck | Valve Chattering | Valve has Broken Spring | Other",
@@ -537,7 +610,9 @@ T["r"] = ("Relief Valve - VR", "repair", "Relief Valve", [
     step("testing", "Testing", "Setting and testing", "Set / Test",
          ["Test type | Air/Gas | Liquid | Steam", "Gauge #", "Calibration date", "Valve CDTP",
           "Valve tightness | Pass | Fail", "Back pressure test | Pass | Fail", "BP test pressure"] + pops()
-         + ["Average", "Result | Pass | Fail", "Fail reason"], photo=("Test photos", 0, 6)),
+         + ["Average", "Result | Pass | Fail", "Fail reason",
+            "New set pressure ?", "New fluid ?", "New cap ?", "Data verified ?", "Verified by"],
+         photo=("Test photos", 0, 6)),
     step("final", "Testing", "Locking and sealing", "Seal"),
     step("final", "Testing", "Repair plate and VR stamp applied", "VR Stamp",
          ["VR stamp", "SET", "CDTP", "CAP", "BP", "MODEL", "DATE", "JOB #"], photo=("Nameplate photo", 0, 4)),
@@ -723,6 +798,7 @@ T["t"] = ("Manufacturing", "manufacturing", "Manufacture/Machine/Weld", [
     step("repair", "Welding", "Welding documents", "Weld Docs",
          ["Filler MTR @", "Heat treat report @", "PMI @", "PT @"], key="mfg_weld", locked=True),
     step("repair", "Machine 1", "Machine part", "Machine"),
+    test_qa_step(QA_GATE),
     step("final", "Testing", "Final inspection", "Final QC",
          ["Has the part completed final inspection ?", "Is the final inspection report uploaded ?",
           "Is the part secured and ready for shipment ?", "Final inspection report @"], hold=True),
@@ -814,10 +890,151 @@ def build(letter, steps):
         custom.append(dict(id=sid, secId=s["sec"], name=s["name"], detail=detail))
     return {"sel": sel, "custom": custom}
 
-def _built_templates():
+def _load_seed_scopes(path):
+    if not path or not os.path.exists(path):
+        return {}
+    text = open(path, encoding="utf-8").read()
+    out = {}
+    for m in re.finditer(
+        r"values \('[^']+', '[^']+', '(Traveler - [^']+)', false, \$trv\$(.*?)\$trv\$",
+        text,
+    ):
+        out[m.group(1)] = json.loads(m.group(2))
+    return out
+
+def _step_num(sid, letter):
+    m = re.match(rf"trv_{re.escape(letter)}_(\d+)$", str(sid))
+    return int(m.group(1)) if m else 0
+
+def _field_seq(fid, sid):
+    m = re.match(rf"{re.escape(sid)}_f(\d+)$", str(fid))
+    return int(m.group(1)) if m else 0
+
+def _remap_unlocks(fields, id_map):
+    out = []
+    for f in fields:
+        f = dict(f)
+        unlock = f.get("unlockItemIdsByOption")
+        if unlock:
+            f["unlockItemIdsByOption"] = {
+                opt: [id_map.get(x, x) for x in ids] for opt, ids in unlock.items()
+            }
+        out.append(f)
+    return out
+
+def _preserve_fields(sid, new_fields, prev_fields, match_by_index=False):
+    prev_fields = list(prev_fields or [])
+    used_prev = set()
+    prev_by_label = {}
+    for f in prev_fields:
+        prev_by_label.setdefault(f.get("label"), []).append(f)
+    label_occ = {k: 0 for k in prev_by_label}
+    max_seq = max([_field_seq(f.get("id"), sid) for f in prev_fields] or [0])
+    used_ids = {str(f.get("id")) for f in prev_fields}
+    out = []
+    for i, raw in enumerate(new_fields):
+        f = dict(raw)
+        kept = None
+        if match_by_index and i < len(prev_fields) and i not in used_prev:
+            kept = prev_fields[i]
+            used_prev.add(i)
+        else:
+            label = f.get("label")
+            occ = label_occ.get(label, 0)
+            cands = prev_by_label.get(label) or []
+            if occ < len(cands):
+                kept = cands[occ]
+                label_occ[label] = occ + 1
+        if kept:
+            f["id"] = kept["id"]
+        else:
+            max_seq += 1
+            nid = f"{sid}_f{max_seq:02d}"
+            while nid in used_ids:
+                max_seq += 1
+                nid = f"{sid}_f{max_seq:02d}"
+            f["id"] = nid
+            used_ids.add(nid)
+        out.append(f)
+    return out
+
+def preserve_existing_ids(letter, scope, prev):
+    """Keep step and field ids that already exist. New steps and fields only add ids."""
+    if not prev:
+        return scope
+    prev_custom = list(prev.get("custom") or [])
+    prev_by_name = {}
+    for c in prev_custom:
+        prev_by_name.setdefault(c.get("name"), []).append(c)
+    name_occ = {k: 0 for k in prev_by_name}
+    max_n = 0
+    for sid in list((prev.get("sel") or {}).keys()) + [c.get("id") for c in prev_custom]:
+        max_n = max(max_n, _step_num(sid, letter))
+
+    id_map = {}
+    planned = []
+    for item in scope.get("custom") or []:
+        name = item.get("name")
+        occ = name_occ.get(name, 0)
+        prev_list = prev_by_name.get(name) or []
+        seq_id = item["id"]
+        if occ < len(prev_list):
+            kept = prev_list[occ]
+            name_occ[name] = occ + 1
+            new_id = kept["id"]
+            prev_fields = ((kept.get("detail") or {}).get("measFields")) or []
+        else:
+            max_n += 1
+            new_id = f"trv_{letter}_{max_n:02d}"
+            prev_fields = []
+        id_map[seq_id] = new_id
+        planned.append((item, new_id, prev_fields))
+
+    new_custom = []
+    new_sel = {}
+    if "parts_order" in scope["sel"]:
+        parts_sel = dict(scope["sel"]["parts_order"])
+        prev_parts = (prev.get("sel") or {}).get("parts_order") or {}
+        parts_sel["measFields"] = _preserve_fields(
+            "parts_order",
+            parts_sel.get("measFields") or [],
+            prev_parts.get("measFields") or [],
+        )
+        new_sel["parts_order"] = parts_sel
+
+    for item, new_id, prev_fields in planned:
+        item = dict(item)
+        detail = dict(item.get("detail") or {})
+        match_by_index = detail.get("ref") == "Final QC" and detail.get("name") == "Final inspection"
+        fields = _preserve_fields(new_id, detail.get("measFields") or [], prev_fields, match_by_index)
+        fields = _remap_unlocks(fields, id_map)
+        detail["id"] = new_id
+        detail["measFields"] = fields
+        item["id"] = new_id
+        item["detail"] = detail
+        new_custom.append(item)
+        seq_id = next(k for k, v in id_map.items() if v == new_id)
+        st = dict(scope["sel"][seq_id])
+        st["measFields"] = fields
+        new_sel[new_id] = st
+
+    # Keep any sel keys that were not in custom (none expected besides parts_order).
+    for sid, st in scope["sel"].items():
+        mapped = id_map.get(sid, sid)
+        if mapped not in new_sel:
+            new_sel[mapped] = st
+    ordered_sel = {}
+    for sid in scope["sel"]:
+        mapped = id_map.get(sid, sid)
+        ordered_sel[mapped] = new_sel[mapped]
+    return {"sel": ordered_sel, "custom": new_custom}
+
+def _built_templates(prev_scopes=None):
+    prev_scopes = prev_scopes or {}
     built = []
     for letter, (old, job, vt, steps) in T.items():
-        scope = build(letter, steps)
+        name = PREFIX + old
+        scope = preserve_existing_ids(letter, build(letter, steps), prev_scopes.get(name))
         js = json.dumps(scope, ensure_ascii=False)
         assert "$trv$" not in js
         name = PREFIX + old
@@ -831,7 +1048,10 @@ def _built_templates():
     return built
 
 def _write(path, text):
-    open(path, "w", encoding="utf-8", newline="\n").write(text if text.endswith("\n") else text + "\n")
+    text = text.replace("\r\n", "\n")
+    if not text.endswith("\n"):
+        text += "\n"
+    open(path, "w", encoding="utf-8", newline="\r\n").write(text)
 
 def _twinseal_block(row):
     return "\n".join([
@@ -893,36 +1113,108 @@ def write_side_outputs(supabase_dir, built):
         "commit;",
         "",
     ]))
-    none_lines = [
-        "-- GENERATED by scripts/generate-traveler-templates.py - do not hand edit.",
-        "-- Updates existing Traveler - % library templates to the current generated scopes",
-        "-- so every field carries jobCardField. Safe to re-run. Does not change is_default.",
-        "-- Skips Traveler - Relief Valve (ValveKeep form).",
-        "-- Skips any row edited on or after 2026-12-15 so builder changes stay in place.",
+    # fix-itp-traveler-jobcard-none.sql already ran. Leave that file as it was executed.
+
+UNTOUCHED_TEMPLATES = {
+    "Traveler - Twinseal",
+    "Traveler - Relief Valve (ValveKeep form)",
+}
+
+def write_parity_sql(path, built, prev_scopes):
+    lines = [
+        "-- Prompt 10: make every traveler template ask what the old traveler asked.",
+        "-- Twinseal and Relief Valve (ValveKeep form) are left unchanged.",
+        "-- Jobs already created keep their own ITP copy.",
+        "--",
+        "-- Skip list: add template names here to leave those rows unchanged.",
+        "-- Example:  'Traveler - Gate Valve'",
+        "-- skip_names text[] := array[]::text[];",
+        "",
+        "-- Run this SELECT first:",
+        "select id, job_type, valve_type, name, is_default, updated_at",
+        "from public.itp_library_templates",
+        "where name like 'Traveler - %'",
+        "order by name, valve_type, id;",
+        "",
         "begin;",
+        "",
+        "create temp table _itp_traveler_parity (",
+        "  name text primary key,",
+        "  seeded jsonb not null,",
+        "  next_scope jsonb not null",
+        ") on commit drop;",
         "",
     ]
     for row in built:
-        if row["name"] == "Traveler - Relief Valve (ValveKeep form)":
-            none_lines += [
-                "-- Traveler - Relief Valve (ValveKeep form): left unchanged.",
-                "",
-            ]
+        if row["name"] in UNTOUCHED_TEMPLATES:
             continue
-        none_lines += [
+        prev = prev_scopes.get(row["name"])
+        if not prev:
+            raise SystemExit(f"Missing seeded scope for {row['name']}")
+        prev_js = json.dumps(prev, ensure_ascii=False)
+        if "$trv$" in prev_js or "$trv$" in row["js"]:
+            raise SystemExit(f"Scope for {row['name']} contains $trv$")
+        lines += [
             f"-- {row['name']}",
-            "update public.itp_library_templates",
-            f"set scope = $trv${row['js']}$trv$::jsonb,",
-            "    updated_at = now()",
-            f"where name = '{row['name']}'",
-            "  and updated_at < '2026-12-15';",
+            "insert into _itp_traveler_parity (name, seeded, next_scope) values (",
+            f"  '{row['name']}',",
+            f"  $trv${prev_js}$trv$::jsonb,",
+            f"  $trv${row['js']}$trv$::jsonb",
+            ");",
             "",
         ]
-    none_lines += ["commit;", ""]
-    _write(os.path.join(supabase_dir, "fix-itp-traveler-jobcard-none.sql"), "\n".join(none_lines))
+    lines += [
+        "do $$",
+        "declare",
+        "  skip_names text[] := array[]::text[];",
+        "  rec record;",
+        "  seeded jsonb;",
+        "  next_scope jsonb;",
+        "begin",
+        "  raise notice 'Left unchanged: Traveler - Twinseal';",
+        "  raise notice 'Left unchanged: Traveler - Relief Valve (ValveKeep form)';",
+        "  for rec in",
+        "    select id, name, valve_type, job_type, scope",
+        "    from public.itp_library_templates",
+        "    where name like 'Traveler - %'",
+        "      and name not in ('Traveler - Twinseal', 'Traveler - Relief Valve (ValveKeep form)')",
+        "    order by name, valve_type, id",
+        "  loop",
+        "    if rec.name = any(skip_names) then",
+        "      raise notice 'Skipped % (valve type %, id %): listed in the skip list. Add the new steps by hand in the builder.', rec.name, rec.valve_type, rec.id;",
+        "      continue;",
+        "    end if;",
+        "    select p.seeded, p.next_scope into seeded, next_scope",
+        "    from _itp_traveler_parity p",
+        "    where p.name = rec.name;",
+        "    if seeded is null or next_scope is null then",
+        "      raise notice 'Skipped % (valve type %, id %): no generated scope for this name. Add the new steps by hand in the builder.', rec.name, rec.valve_type, rec.id;",
+        "      continue;",
+        "    end if;",
+        "    if rec.scope is distinct from seeded then",
+        "      raise notice 'Skipped % (valve type %, id %): edited since seeding. Add the new steps by hand in the builder.', rec.name, rec.valve_type, rec.id;",
+        "      continue;",
+        "    end if;",
+        "    if rec.scope is not distinct from next_scope then",
+        "      raise notice 'Already current: % (valve type %, id %)', rec.name, rec.valve_type, rec.id;",
+        "      continue;",
+        "    end if;",
+        "    update public.itp_library_templates",
+        "    set scope = next_scope,",
+        "        updated_at = now()",
+        "    where id = rec.id;",
+        "    raise notice 'Updated % (valve type %, id %)', rec.name, rec.valve_type, rec.id;",
+        "  end loop;",
+        "end $$;",
+        "",
+        "commit;",
+        "",
+    ]
+    _write(path, "\n".join(lines))
 
 def main(out):
-    built = _built_templates()
+    prev_scopes = _load_seed_scopes(out)
+    built = _built_templates(prev_scopes)
     lines = ["-- GENERATED by scripts/generate-traveler-templates.py - do not hand edit.",
              "-- Adds one NON-default ITP template per old-traveler valve type. Safe to re-run:",
              "-- existing rows (same job type + valve type + name) are left alone.", "begin;", ""]
@@ -937,7 +1229,9 @@ def main(out):
               "-- To remove everything this file added:",
               f"--   delete from public.itp_library_templates where name like '{PREFIX}%';"]
     _write(out, "\n".join(lines) + "\n")
-    write_side_outputs(os.path.dirname(os.path.abspath(out)), built)
+    supabase_dir = os.path.dirname(os.path.abspath(out))
+    write_side_outputs(supabase_dir, built)
+    write_parity_sql(os.path.join(supabase_dir, "update-itp-traveler-templates-parity.sql"), built, prev_scopes)
     for r in summary: print("%-38s %-30s %-13s %2d steps +%2d unlock %3d fields" % r)
 
 if __name__ == "__main__":
