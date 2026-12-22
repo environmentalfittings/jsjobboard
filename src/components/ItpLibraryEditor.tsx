@@ -54,7 +54,13 @@ import { migrateFastenerRecordSel } from '../lib/itpFastenerRecord'
 import { isOrderReplacementPartsItem } from '../lib/itpOrderParts'
 import { formatNeededPartsSummary } from '../lib/jobNeededParts'
 import { stepUsesOemOrProcedure } from '../lib/itpOemProcedure'
-import { loadItpLibraryPlan, saveItpLibraryPlan } from '../lib/itpLibraryStorage'
+import {
+  diffItpLibraryPlanChanges,
+  itpLibraryPlanChangedItemIds,
+  loadItpLibraryPlan,
+  saveItpLibraryPlan,
+  saveItpLibraryPlanChanges,
+} from '../lib/itpLibraryStorage'
 import { buildItpTravelerUrl, createItpQrDataUrl } from '../lib/itpQrCode'
 import { raiseItpItemFlag } from '../lib/itpFlagIssue'
 import {
@@ -675,25 +681,57 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
 
   const persistPlan = async (
     nextPlan: ItpLibraryPlanPayload,
-    options?: { notifyQc?: boolean; successToast?: string; quiet?: boolean },
+    options?: {
+      notifyQc?: boolean
+      successToast?: string
+      quiet?: boolean
+      execOnly?: boolean
+    },
   ) => {
     const dirtyAtStart = dirtyGenRef.current
-    const result = await saveItpLibraryPlan(valve, nextPlan, {
-      notifyQc:
-        options?.notifyQc && user?.id
-          ? {
-              senderUserId: user.id,
-              senderName: username || 'JS Valve',
-            }
-          : undefined,
-    })
-    setPlan(result.plan)
-    setIsPersisted(true)
-    if (dirtyGenRef.current === dirtyAtStart) {
-      setDirty(false)
-      setSaveHint('saved')
+    const notifyQc =
+      options?.notifyQc && user?.id
+        ? {
+            senderUserId: user.id,
+            senderName: username || 'JS Valve',
+          }
+        : undefined
+    const baseline = lastSavedPlanRef.current
+    const result =
+      !isPersisted || !baseline
+        ? await saveItpLibraryPlan(valve, nextPlan, { notifyQc })
+        : await saveItpLibraryPlanChanges(
+            valve,
+            nextPlan,
+            diffItpLibraryPlanChanges(baseline, nextPlan, { execOnly: options?.execOnly }),
+            { notifyQc },
+          )
+    const unchangedSinceStart = dirtyGenRef.current === dirtyAtStart
+    if (unchangedSinceStart) {
+      if (options?.execOnly) {
+        setPlan((prev) => (prev ? { ...prev, exec: result.plan.exec } : result.plan))
+      } else {
+        setPlan(result.plan)
+      }
     }
-    scopeBaselineRef.current = itpScopeFingerprint(result.plan)
+    setIsPersisted(true)
+    if (unchangedSinceStart) {
+      const scopeStillPending =
+        Boolean(options?.execOnly) ||
+        (scopeBaselineRef.current != null &&
+          itpScopeFingerprint(result.plan) !== scopeBaselineRef.current &&
+          itpScopeFingerprint(nextPlan) !== itpScopeFingerprint(result.plan))
+      if (options?.execOnly) {
+        setDirty(true)
+        setSaveHint('unsaved')
+      } else if (!scopeStillPending) {
+        setDirty(false)
+        setSaveHint('saved')
+      }
+    }
+    if (!options?.execOnly) {
+      scopeBaselineRef.current = itpScopeFingerprint(result.plan)
+    }
     lastSavedPlanRef.current = result.plan
     if (
       result.generatedForReview ||
@@ -740,16 +778,20 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
 
     if (scopeChanged) {
       if (!isQcScopeEditor) {
-        if (fromAuto) return
-        showToast('Only Quality Team Admin, Manager, or Supervisor can change Build Scope after the ITP is saved')
+        if (fromAuto) {
+          // Keep checklist/step/notes saving even if a locked scope edit is sitting locally.
+        } else {
+          showToast('Only Quality Team Admin, Manager, or Supervisor can change Build Scope after the ITP is saved')
+          return
+        }
+      } else if (fromAuto) {
+        // Scope edits need a QC change note — autosave only exec/checklist changes.
+      } else {
+        const lastSaved = lastSavedPlanRef.current
+        const autoSummary = (lastSaved ? diffItpScopeSummary(lastSaved, plan) : null) || 'Updated Build Scope'
+        setPendingScopeChange({ summary: autoSummary, plan })
         return
       }
-      // Scope edits need a QC change note — never auto-save those.
-      if (fromAuto) return
-      const lastSaved = lastSavedPlanRef.current
-      const autoSummary = (lastSaved ? diffItpScopeSummary(lastSaved, plan) : null) || 'Updated Build Scope'
-      setPendingScopeChange({ summary: autoSummary, plan })
-      return
     }
 
     const gen = ++autoSaveGenRef.current
@@ -759,6 +801,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
       await persistPlan(plan, {
         notifyQc: !fromAuto && !isPersisted,
         quiet: fromAuto,
+        execOnly: fromAuto && scopeChanged,
       })
       if (gen !== autoSaveGenRef.current) return
     } catch (error) {
@@ -778,7 +821,15 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
 
   useEffect(() => {
     if (readOnly || !plan || !dirty || !isPersisted || saving) return
-    if (scopeFingerprintDirty(plan)) return
+    if (scopeFingerprintDirty(plan)) {
+      const lastSaved = lastSavedPlanRef.current
+      if (
+        !lastSaved ||
+        itpLibraryPlanChangedItemIds(lastSaved, plan, { execOnly: true }).length === 0
+      ) {
+        return
+      }
+    }
 
     const timer = window.setTimeout(() => {
       void handleSave({ fromAuto: true })
@@ -789,6 +840,23 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
     // Debounce checklist/exec edits; handleSave reads latest plan from closure when timer fires.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional debounce on plan edits
   }, [plan, dirty, readOnly, isPersisted, saving])
+
+  useEffect(() => {
+    if (readOnly || !dirty) return
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [dirty, readOnly])
+
+  const requestClose = () => {
+    if (!readOnly && dirty) {
+      if (!window.confirm('You have unsaved ITP changes. Leave this page?')) return
+    }
+    onClose()
+  }
 
   const saveHintLabel =
     saveHint === 'saving' || saving
@@ -1403,7 +1471,14 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
     setSaving(true)
     try {
       const nextPlan = applyTravelerStepUnlocks(plan, openStepItemId, next)
-      const saved = await saveItpLibraryPlan(valve, nextPlan)
+      const baseline = lastSavedPlanRef.current ?? plan
+      const saved = isPersisted
+        ? await saveItpLibraryPlanChanges(
+            valve,
+            nextPlan,
+            diffItpLibraryPlanChanges(baseline, nextPlan),
+          )
+        : await saveItpLibraryPlan(valve, nextPlan)
       setPlan(saved.plan)
       setIsPersisted(true)
       setDirty(false)
@@ -1414,6 +1489,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
       showToast('Step saved')
     } catch (error) {
       showToast(error instanceof Error ? error.message : 'Could not save step')
+      throw error
     } finally {
       setSaving(false)
     }
@@ -1473,7 +1549,12 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
     }
     setFlagBusy(true)
     try {
-      const saved = await saveItpLibraryPlan(valve, nextPlan)
+      const baseline = lastSavedPlanRef.current ?? plan
+      const saved = await saveItpLibraryPlanChanges(
+        valve,
+        nextPlan,
+        diffItpLibraryPlanChanges(baseline, nextPlan),
+      )
       setPlan(saved.plan)
       setIsPersisted(true)
       setDirty(false)
@@ -1519,7 +1600,12 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
             ...plan,
             exec: { ...plan.exec, [itemId]: nextExec },
           }
-          const saved = await saveItpLibraryPlan(valve, nextPlan)
+          const baseline = lastSavedPlanRef.current ?? plan
+          const saved = await saveItpLibraryPlanChanges(
+            valve,
+            nextPlan,
+            diffItpLibraryPlanChanges(baseline, nextPlan),
+          )
           setPlan(saved.plan)
           setIsPersisted(true)
           setDirty(false)
@@ -1660,7 +1746,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
       <section className="dashboard-page">
         <section className="dashboard-panel">
           <p className="status-breakdown-note">Could not load ITP.</p>
-          <button type="button" className="button-secondary" onClick={onClose}>
+          <button type="button" className="button-secondary" onClick={requestClose}>
             Close
           </button>
         </section>
@@ -1815,7 +1901,7 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
                 {saving ? 'Saving…' : 'Save ITP'}
               </button>
             ) : null}
-            <button type="button" className="button-secondary" onClick={onClose}>
+            <button type="button" className="button-secondary" onClick={requestClose}>
               Close
             </button>
           </div>
@@ -1834,6 +1920,11 @@ export function ItpLibraryEditor({ valve, onClose, readOnly = false }: ItpLibrar
         <p className="placeholder-copy">
           View only — ask an Admin or Manager to edit this ITP.
           {canFlagIssues ? ' You can still use ⚑ to flag an item for Quality Team.' : ''}
+        </p>
+      ) : null}
+      {!readOnly && isPersisted && plan && scopeFingerprintDirty(plan) ? (
+        <p className="placeholder-copy resources-hint" role="status">
+          Build Scope changed — tap Save ITP to record the change note.
         </p>
       ) : null}
       {!readOnly && isPersisted && !canEditScope && plan.qcReview.status !== 'accepted' ? (

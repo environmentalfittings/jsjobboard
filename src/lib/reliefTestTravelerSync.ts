@@ -3,7 +3,11 @@ import {
   type ReliefValveTestFields,
   type ReliefValveTestStage,
 } from './reliefValveTest'
-import { loadItpLibraryPlan, saveItpLibraryPlan } from './itpLibraryStorage'
+import {
+  diffItpLibraryPlanChanges,
+  loadItpLibraryPlan,
+  saveItpLibraryPlanChanges,
+} from './itpLibraryStorage'
 import {
   getMeasValue,
   patchMeasValue,
@@ -277,7 +281,11 @@ export async function syncReliefTestToTraveler(
   }
 
   try {
-    await saveItpLibraryPlan(valve, nextPlan)
+    await saveItpLibraryPlanChanges(
+      valve,
+      nextPlan,
+      diffItpLibraryPlanChanges(loaded.plan, nextPlan),
+    )
   } catch (err) {
     return {
       status: 'error',

@@ -9,7 +9,11 @@ import { useToast } from '../components/ToastNotification'
 import { useAuth } from '../contexts/AuthContext'
 import { useJobNeededParts } from '../hooks/useJobNeededParts'
 import { can, hasAdminAccess, permissionDeniedReason } from '../lib/roles'
-import { loadItpLibraryPlan, saveItpLibraryPlan } from '../lib/itpLibraryStorage'
+import {
+  diffItpLibraryPlanChanges,
+  loadItpLibraryPlan,
+  saveItpLibraryPlanChanges,
+} from '../lib/itpLibraryStorage'
 import { applyTravelerStepUnlocks } from '../lib/itpMeasUnlocks'
 import { buildItpTravelerReport, findTravelerReportItem } from '../lib/itpTravelerReport'
 import { resolvedMeasFields, toggleItemExecDone } from '../lib/itpItemRequirements'
@@ -50,6 +54,13 @@ export function ItpTravelerViewPage() {
   const [clearingItem, setClearingItem] = useState<{ id: string; name: string } | null>(null)
   const [flagBusy, setFlagBusy] = useState(false)
   const notesSaveTimer = useRef<number | null>(null)
+  const dirtyGenRef = useRef(0)
+  const planRef = useRef<ItpLibraryPlanPayload | null>(null)
+  const lastSavedPlanRef = useRef<ItpLibraryPlanPayload | null>(null)
+  const rowUpdatedAtRef = useRef<string | null>(null)
+  const openItemIdRef = useRef<string | null>(null)
+  const savingRef = useRef(false)
+  const [remoteUpdateNotice, setRemoteUpdateNotice] = useState(false)
   const parts = useJobNeededParts(valve?.id ?? Number.parseInt(id ?? '', 10))
 
   const isShopAdmin = hasAdminAccess(role)
@@ -95,6 +106,10 @@ export function ItpTravelerViewPage() {
       const loaded = await loadItpLibraryPlan(nextValve)
       setValve(nextValve)
       setPlan(loaded.plan)
+      planRef.current = loaded.plan
+      lastSavedPlanRef.current = loaded.plan
+      rowUpdatedAtRef.current = loaded.rowUpdatedAt
+      setRemoteUpdateNotice(false)
       if (loaded.isNew && loaded.appliedTemplateName) {
         showToast(`Loaded “${loaded.appliedTemplateName}” into traveler`)
       }
@@ -110,6 +125,59 @@ export function ItpTravelerViewPage() {
   useEffect(() => {
     void reload()
   }, [reload])
+
+  useEffect(() => {
+    planRef.current = plan
+  }, [plan])
+
+  useEffect(() => {
+    openItemIdRef.current = openItemId
+  }, [openItemId])
+
+  useEffect(() => {
+    const valveRowId = Number.parseInt(id ?? '', 10)
+    if (!Number.isFinite(valveRowId) || !valve) return
+
+    const channel = supabase
+      .channel(`valve-itp-${valveRowId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'valve_itp',
+          filter: `valve_row_id=eq.${valveRowId}`,
+        },
+        (payload) => {
+          const row = (payload.new ?? payload.old) as { valve_row_id?: number; updated_at?: string } | null
+          if (row?.valve_row_id != null && Number(row.valve_row_id) !== valveRowId) return
+          const nextUpdated = row?.updated_at ? String(row.updated_at) : null
+          if (nextUpdated && nextUpdated === rowUpdatedAtRef.current) return
+          if (savingRef.current) return
+          if (openItemIdRef.current) {
+            setRemoteUpdateNotice(true)
+            return
+          }
+          void (async () => {
+            try {
+              const loaded = await loadItpLibraryPlan(valve)
+              setPlan(loaded.plan)
+              planRef.current = loaded.plan
+              lastSavedPlanRef.current = loaded.plan
+              rowUpdatedAtRef.current = loaded.rowUpdatedAt
+              setRemoteUpdateNotice(false)
+            } catch {
+              setRemoteUpdateNotice(true)
+            }
+          })()
+        },
+      )
+      .subscribe()
+
+    return () => {
+      void supabase.removeChannel(channel)
+    }
+  }, [id, valve])
 
   const report = useMemo(() => (plan ? buildItpTravelerReport(plan) : null), [plan])
 
@@ -130,15 +198,27 @@ export function ItpTravelerViewPage() {
   const saveStep = async (next: { sel: ItpLibraryItemSel; exec: ItpLibraryItemExec }) => {
     if (!valve || !plan || !openItemId) return
     setSaving(true)
+    savingRef.current = true
     try {
       const nextPlan = applyTravelerStepUnlocks(plan, openItemId, next)
-      const result = await saveItpLibraryPlan(valve, nextPlan)
+      const baseline = lastSavedPlanRef.current ?? plan
+      const result = await saveItpLibraryPlanChanges(
+        valve,
+        nextPlan,
+        diffItpLibraryPlanChanges(baseline, nextPlan),
+      )
       setPlan(result.plan)
+      planRef.current = result.plan
+      lastSavedPlanRef.current = result.plan
+      rowUpdatedAtRef.current = result.rowUpdatedAt
       setOpenItemId(null)
+      setRemoteUpdateNotice(false)
       showToast('Step saved')
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not save step')
+      throw err
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }
@@ -169,22 +249,34 @@ export function ItpTravelerViewPage() {
       return
     }
     setSaving(true)
+    savingRef.current = true
     try {
       const nextPlan: ItpLibraryPlanPayload = {
         ...plan,
         exec: { ...plan.exec, [itemId]: next.exec },
       }
-      const result = await saveItpLibraryPlan(valve, nextPlan)
+      const baseline = lastSavedPlanRef.current ?? plan
+      const result = await saveItpLibraryPlanChanges(
+        valve,
+        nextPlan,
+        diffItpLibraryPlanChanges(baseline, nextPlan),
+      )
       setPlan(result.plan)
+      planRef.current = result.plan
+      lastSavedPlanRef.current = result.plan
+      rowUpdatedAtRef.current = result.rowUpdatedAt
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Could not update step')
     } finally {
+      savingRef.current = false
       setSaving(false)
     }
   }
 
   const patchNotes = (itemId: string, notes: string) => {
     if (!valve || !plan) return
+    dirtyGenRef.current += 1
+    const dirtyAtStart = dirtyGenRef.current
     const nextPlan: ItpLibraryPlanPayload = {
       ...plan,
       exec: {
@@ -193,11 +285,24 @@ export function ItpTravelerViewPage() {
       },
     }
     setPlan(nextPlan)
+    planRef.current = nextPlan
     if (notesSaveTimer.current) window.clearTimeout(notesSaveTimer.current)
     notesSaveTimer.current = window.setTimeout(() => {
-      void saveItpLibraryPlan(valve, nextPlan)
-        .then((result) => setPlan(result.plan))
+      const baseline = lastSavedPlanRef.current ?? nextPlan
+      savingRef.current = true
+      void saveItpLibraryPlanChanges(valve, nextPlan, diffItpLibraryPlanChanges(baseline, nextPlan))
+        .then((result) => {
+          lastSavedPlanRef.current = result.plan
+          rowUpdatedAtRef.current = result.rowUpdatedAt
+          if (dirtyGenRef.current === dirtyAtStart) {
+            setPlan(result.plan)
+            planRef.current = result.plan
+          }
+        })
         .catch((err) => showToast(err instanceof Error ? err.message : 'Could not save notes'))
+        .finally(() => {
+          savingRef.current = false
+        })
     }, 500)
   }
 
@@ -255,8 +360,16 @@ export function ItpTravelerViewPage() {
     }
     setFlagBusy(true)
     try {
-      const saved = await saveItpLibraryPlan(valve, nextPlan)
+      const baseline = lastSavedPlanRef.current ?? plan
+      const saved = await saveItpLibraryPlanChanges(
+        valve,
+        nextPlan,
+        diffItpLibraryPlanChanges(baseline, nextPlan),
+      )
       setPlan(saved.plan)
+      planRef.current = saved.plan
+      lastSavedPlanRef.current = saved.plan
+      rowUpdatedAtRef.current = saved.rowUpdatedAt
       setClearingItem(null)
       showToast('Flag removed')
     } catch (error) {
@@ -296,8 +409,16 @@ export function ItpTravelerViewPage() {
             ...plan,
             exec: { ...plan.exec, [itemId]: nextExec },
           }
-          const saved = await saveItpLibraryPlan(valve, nextPlan)
+          const baseline = lastSavedPlanRef.current ?? plan
+          const saved = await saveItpLibraryPlanChanges(
+            valve,
+            nextPlan,
+            diffItpLibraryPlanChanges(baseline, nextPlan),
+          )
           setPlan(saved.plan)
+          planRef.current = saved.plan
+          lastSavedPlanRef.current = saved.plan
+          rowUpdatedAtRef.current = saved.rowUpdatedAt
         },
       })
       setFlaggingItem(null)
@@ -341,6 +462,11 @@ export function ItpTravelerViewPage() {
 
   return (
     <>
+      {remoteUpdateNotice ? (
+        <p className="placeholder-copy resources-hint" role="status">
+          Updated on another device
+        </p>
+      ) : null}
       <ItpTravelerReportPanel
         meta={{
           valveId: snap.valveId || valve.valve_id,

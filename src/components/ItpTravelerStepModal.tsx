@@ -244,6 +244,13 @@ export function ItpTravelerStepModal({
   const weldOverrideReason = useRef('')
   /** Parts-table photo cells revealed via "Add photos" before Work = Replaced. */
   const [revealedPhotoFields, setRevealedPhotoFields] = useState<Record<string, true>>({})
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [restoreDraftOffer, setRestoreDraftOffer] = useState(false)
+  const [removedAttachments, setRemovedAttachments] = useState<ItpLibraryAttachment[]>([])
+  const baselineRef = useRef<{ sel: ItpLibraryItemSel; exec: ItpLibraryItemExec } | null>(null)
+  const pendingDraftRef = useRef<{ sel: ItpLibraryItemSel; exec: ItpLibraryItemExec } | null>(null)
+  const draftKey =
+    !previewMode && valveRowId > 0 ? `itp-draft:${valveRowId}:${item.id}` : null
 
   useEffect(() => {
     const nameplate = isNameplateTravelerStep({
@@ -268,8 +275,34 @@ export function ItpTravelerStepModal({
     const fields = nameplate
       ? mergeNameplateMeasFields(resolvedMeasFields(nextSel))
       : resolvedMeasFields(nextSel)
-    setExec(prefillExecFromJobCard({ ...emptyItemExec(), ...initialExec }, fields, jobCard))
-  }, [initialSel, initialExec, item, jobCard])
+    const nextExec = prefillExecFromJobCard({ ...emptyItemExec(), ...initialExec }, fields, jobCard)
+    setExec(nextExec)
+    baselineRef.current = { sel: nextSel, exec: nextExec }
+    setRemovedAttachments([])
+    setConfirmDiscard(false)
+    setRestoreDraftOffer(false)
+    pendingDraftRef.current = null
+    if (!previewMode && valveRowId > 0) {
+      try {
+        const raw = window.localStorage.getItem(`itp-draft:${valveRowId}:${item.id}`)
+        if (raw) {
+          const parsed = JSON.parse(raw) as {
+            sel?: ItpLibraryItemSel
+            exec?: ItpLibraryItemExec
+            draftAt?: string
+          }
+          const draftAt = String(parsed.draftAt ?? '')
+          const savedAt = String(plan?.updatedAt ?? '')
+          if (parsed.sel && parsed.exec && draftAt && (!savedAt || draftAt > savedAt)) {
+            pendingDraftRef.current = { sel: parsed.sel, exec: parsed.exec }
+            setRestoreDraftOffer(true)
+          }
+        }
+      } catch {
+        // Ignore unreadable drafts.
+      }
+    }
+  }, [initialSel, initialExec, item, jobCard, plan?.updatedAt, previewMode, valveRowId])
 
   const measFields = useMemo(() => {
     const resolved = resolvedMeasFields(sel)
@@ -539,23 +572,16 @@ export function ItpTravelerStepModal({
       dropLocal()
       return
     }
-    setUploading(true)
-    try {
-      const { error } = await deleteItpLibraryAttachment(attachment)
-      if (error) {
-        showToast(error)
-        return
-      }
-      setExec((prev) => ({
-        ...prev,
-        fieldPhotos: {
-          ...(prev.fieldPhotos ?? {}),
-          [fieldId]: getFieldPhotos(prev, fieldId).filter((p) => p.id !== attachment.id),
-        },
-      }))
-    } finally {
-      setUploading(false)
-    }
+    setRemovedAttachments((prev) =>
+      prev.some((row) => row.id === attachment.id) ? prev : [...prev, attachment],
+    )
+    setExec((prev) => ({
+      ...prev,
+      fieldPhotos: {
+        ...(prev.fieldPhotos ?? {}),
+        [fieldId]: getFieldPhotos(prev, fieldId).filter((p) => p.id !== attachment.id),
+      },
+    }))
   }
 
   const setFieldValue = (fieldId: string, value: string) => {
@@ -1199,28 +1225,50 @@ export function ItpTravelerStepModal({
   const removePhoto = async (attachment: ItpLibraryAttachment) => {
     if (uploading) return
     if (!window.confirm(`Remove “${attachment.fileName}”?`)) return
-    if (previewMode || !attachment.storagePath) {
-      if (attachment.url.startsWith('blob:')) URL.revokeObjectURL(attachment.url)
-      setExec((prev) => ({
-        ...prev,
-        photos: (prev.photos ?? []).filter((p) => p.id !== attachment.id),
-      }))
+    if (attachment.url.startsWith('blob:')) URL.revokeObjectURL(attachment.url)
+    if (!previewMode && attachment.storagePath) {
+      setRemovedAttachments((prev) =>
+        prev.some((row) => row.id === attachment.id) ? prev : [...prev, attachment],
+      )
+    }
+    setExec((prev) => ({
+      ...prev,
+      photos: (prev.photos ?? []).filter((p) => p.id !== attachment.id),
+    }))
+  }
+
+  const stepHasUnsavedChanges = () => {
+    const baseline = baselineRef.current
+    if (!baseline) return removedAttachments.length > 0
+    return (
+      removedAttachments.length > 0 ||
+      JSON.stringify(sel) !== JSON.stringify(baseline.sel) ||
+      JSON.stringify(exec) !== JSON.stringify(baseline.exec)
+    )
+  }
+
+  const clearStepDraft = () => {
+    if (!draftKey) return
+    try {
+      window.localStorage.removeItem(draftKey)
+    } catch {
+      // Ignore quota / private mode.
+    }
+  }
+
+  const requestClose = () => {
+    if (saving || uploading) return
+    if (stepHasUnsavedChanges()) {
+      setConfirmDiscard(true)
       return
     }
-    setUploading(true)
-    try {
-      const { error } = await deleteItpLibraryAttachment(attachment)
-      if (error) {
-        showToast(error)
-        return
-      }
-      setExec((prev) => ({
-        ...prev,
-        photos: (prev.photos ?? []).filter((p) => p.id !== attachment.id),
-      }))
-    } finally {
-      setUploading(false)
-    }
+    onClose()
+  }
+
+  const discardAndClose = () => {
+    clearStepDraft()
+    setConfirmDiscard(false)
+    onClose()
   }
 
   const handleSave = async () => {
@@ -1262,10 +1310,22 @@ export function ItpTravelerStepModal({
     const nextSel: ItpLibraryItemSel = isNameplate
       ? { ...sel, notes: savedNotes, measFields }
       : { ...sel, notes: savedNotes }
-    await onSave({
-      sel: nextSel,
-      exec: { ...withMaterials, notes: savedNotes },
-    })
+    try {
+      await onSave({
+        sel: nextSel,
+        exec: { ...withMaterials, notes: savedNotes },
+      })
+    } catch {
+      return
+    }
+    if (!previewMode) {
+      for (const attachment of removedAttachments) {
+        const { error } = await deleteItpLibraryAttachment(attachment)
+        if (error) showToast(error)
+      }
+      setRemovedAttachments([])
+      clearStepDraft()
+    }
     if (!previewMode && withMaterials.done) {
       const fields = isNameplate ? measFields : resolvedMeasFields(sel)
       const picked = selectedWeldIds(fields, (fieldId) => getMeasValue(withMaterials, fieldId))
@@ -1342,6 +1402,38 @@ export function ItpTravelerStepModal({
     }
   }
 
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      if (flagModalOpen || confirmDiscard) return
+      event.preventDefault()
+      requestClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  useEffect(() => {
+    if (!draftKey) return
+    const timer = window.setInterval(() => {
+      if (!stepHasUnsavedChanges()) return
+      try {
+        window.localStorage.setItem(
+          draftKey,
+          JSON.stringify({
+            sel,
+            exec,
+            draftAt: new Date().toISOString(),
+            planUpdatedAt: plan?.updatedAt ?? null,
+          }),
+        )
+      } catch {
+        // Ignore quota / private mode.
+      }
+    }, 2000)
+    return () => window.clearInterval(timer)
+  }, [draftKey, sel, exec, removedAttachments, plan?.updatedAt])
+
   const completeLabel = exec.holdPending && !exec.done
     ? canSignOffHold
       ? 'Sign off hold'
@@ -1361,7 +1453,7 @@ export function ItpTravelerStepModal({
       aria-modal="true"
       aria-labelledby="itp-traveler-step-title"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !saving && !uploading) onClose()
+        if (e.target === e.currentTarget && !saving && !uploading) requestClose()
       }}
     >
       <div className={`modal-card itp-traveler-step-modal${measFields.length > 4 ? ' is-wide' : ''}`}>
@@ -1381,11 +1473,46 @@ export function ItpTravelerStepModal({
             type="button"
             className="button-secondary itp-traveler-step-close"
             disabled={saving || uploading}
-            onClick={onClose}
+            onClick={requestClose}
           >
             Close
           </button>
         </header>
+
+        {restoreDraftOffer ? (
+          <div className="itp-traveler-step-body">
+            <p className="placeholder-copy" role="status">
+              Unsaved entries from earlier are available.
+            </p>
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="button-primary"
+                onClick={() => {
+                  const draft = pendingDraftRef.current
+                  if (draft) {
+                    setSel(draft.sel)
+                    setExec(draft.exec)
+                  }
+                  setRestoreDraftOffer(false)
+                }}
+              >
+                Restore unsaved entries
+              </button>
+              <button
+                type="button"
+                className="button-secondary"
+                onClick={() => {
+                  clearStepDraft()
+                  pendingDraftRef.current = null
+                  setRestoreDraftOffer(false)
+                }}
+              >
+                Keep saved data
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         <div className="itp-traveler-step-body">
           {stepUsesOemOrProcedure(item.name) || (sel.resourceDocs?.length ?? 0) > 0 ? (
@@ -1782,7 +1909,7 @@ export function ItpTravelerStepModal({
                 {isOpenItpFlag(exec) ? '⚑ Flagged' : '⚑ Flag for QC'}
               </button>
             ) : null}
-            <button type="button" className="button-secondary" disabled={saving || uploading || flagBusy} onClick={onClose}>
+            <button type="button" className="button-secondary" disabled={saving || uploading || flagBusy} onClick={requestClose}>
               Cancel
             </button>
             <button
@@ -1796,6 +1923,21 @@ export function ItpTravelerStepModal({
           </div>
         </footer>
       </div>
+      {confirmDiscard ? (
+        <div className="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="itp-step-discard-title">
+          <div className="modal-card">
+            <h2 id="itp-step-discard-title">Discard changes to this step?</h2>
+            <div className="modal-actions">
+              <button type="button" className="button-secondary" onClick={() => setConfirmDiscard(false)}>
+                Keep editing
+              </button>
+              <button type="button" className="button-primary" onClick={discardAndClose}>
+                Discard
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {flagModalOpen ? (
         <ItpFlagIssueModal
           valveRowId={valveRowId}
