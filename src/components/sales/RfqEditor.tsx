@@ -33,7 +33,9 @@ import {
   openRfqDraft, planDraftWrite, readStoredRfqDraft, rfqDraftKey, writeBrowserDraft,
 } from '../../lib/rfqDraft'
 import { openPreviewWindow, showHtmlPreview } from '../../lib/printHtml'
+import { sendRfqToHubspot } from '../../lib/rfqHubspot'
 import { RfqEstimateSection } from './RfqEstimateSection'
+import { RfqHubspotPanel } from './RfqHubspotPanel'
 import { BlankList, Card, Combo, Field, SalesBackLink, Seg } from './rfqUi'
 import '../../styles/rfq.css'
 
@@ -80,6 +82,7 @@ export function SalesRfqPage() {
   const [addressOpen, setAddressOpen] = useState(false)
   const [restoreOffer, setRestoreOffer] = useState(false)
   const [loaded, setLoaded] = useState(!routeId)
+  const [hubspotTick, setHubspotTick] = useState(0)
   const updatedAt = useRef<string | null>(null)
   const payloadRef = useRef(payload)
   const skipLoad = useRef<number | null>(null)
@@ -243,6 +246,10 @@ export function SalesRfqPage() {
             const assetError = await saveNewAssetsFromRfq(customer.id, current.valves)
             if (assetError) setError(assetError)
           }
+        }
+        if (statusToSave !== 'draft' && currentStatus !== statusToSave) {
+          // Not waited on, so HubSpot can never hold up or undo a submit. The schedule retries a failed send.
+          void sendRfqToHubspot(result.row.id).then(() => setHubspotTick((value) => value + 1))
         }
         requested = undefined
         if (JSON.stringify(payloadRef.current) === savedJson) return true
@@ -565,6 +572,9 @@ export function SalesRfqPage() {
                 <p>Quote due {payload.requiredQuoteDate || '—'}</p>
                 <p>{rfqListSummary(payload)}</p>
               </section>
+              {formId && status !== 'draft' ? (
+                <RfqHubspotPanel key={formId} formId={formId} customerName={payload.customerName} tick={hubspotTick} canSend={access.canFill} canMatch={access.canEditSalesRecords} canSeeAmount={access.canReadCosts} />
+              ) : null}
             </aside>
           </div>
         ) : null}

@@ -11,9 +11,10 @@ import { readRfqWorkbook, parseAssetSheet } from '../../lib/rfqWorkbook'
 import { customerByName } from '../../lib/rfqCustomers'
 import { companyTagLabel, filterCustomersForCompany, planCustomerImport, type CompanyRef } from '../../lib/customerCompanies'
 import { closeCustomerMatch, numberAsTyped, parseSetupNumber } from '../../lib/rfqSave'
+import { HubspotSetup } from './HubspotSetup'
 import '../../styles/rfq.css'
 
-const TABS = ['Hours and rates', 'Customers', 'Customer valves', 'Dropdown lists', 'Numbers and email', 'Import workbook'] as const
+const TABS = ['Hours and rates', 'Customers', 'Customer valves', 'Dropdown lists', 'Numbers and email', 'Import workbook', 'HubSpot'] as const
 
 export function SalesSetupPage() {
   const access = useSalesAccess()
@@ -60,6 +61,7 @@ export function SalesSetupPage() {
         {tab === 'Customer valves' ? <ValveSetup customers={listedCustomers} locked={recordLocked} actor={access.actorName} onError={setError} /> : null}
         {tab === 'Dropdown lists' ? <ListSetup locked={locked} onError={setError} /> : null}
         {tab === 'Numbers and email' ? <NumberSetup settings={settings} locked={locked} actor={access.actorName} onSaved={setSettings} onError={setError} /> : null}
+        {tab === 'HubSpot' ? <HubspotSetup locked={locked} /> : null}
         {tab === 'Import workbook' ? <ImportSetup locked={locked} actor={access.actorName} customers={customers} companies={company.companies} companyId={company.companyId} companyName={company.companyName} companySlug={company.companySlug} onError={setError} onSaved={() => {
           const reps = new Map(employees.map((employee) => [employee.id, employee.full_name]))
           void loadSalesCustomers(reps).then((result) => setCustomers(result.customers))
