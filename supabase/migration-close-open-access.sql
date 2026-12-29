@@ -2,6 +2,9 @@
 -- Safe to re-run. Uses public.is_staff() and public.app_role() from migration-lock-roles.sql.
 -- Run this only after the app code that signs file links and calls shop_login_email is live.
 
+-- Keep login checks written as (select public.is_staff()). Without the select, Postgres repeats the
+-- check for every row, which timed the job board out on Dec 22 2026.
+
 begin;
 
 -- ---------------------------------------------------------------------------
@@ -180,13 +183,13 @@ begin
           on public.profiles
           for select
           to authenticated
-          using (public.is_staff() or id = auth.uid())
+          using ((select public.is_staff()) or id = auth.uid())
       $pol$;
       continue;
     end if;
 
     execute format(
-      'create policy staff_select on public.%I for select to authenticated using (public.is_staff())',
+      'create policy staff_select on public.%I for select to authenticated using ((select public.is_staff()))',
       tbl
     );
 
@@ -204,23 +207,23 @@ begin
           on public.itp_library_templates
           for insert
           to authenticated
-          with check (public.app_role() in ('admin', 'manager'))
+          with check ((select public.app_role()) in ('admin', 'manager'))
       $pol$;
       execute $pol$
         create policy staff_update
           on public.itp_library_templates
           for update
           to authenticated
-          using (public.app_role() in ('admin', 'manager'))
-          with check (public.app_role() in ('admin', 'manager'))
+          using ((select public.app_role()) in ('admin', 'manager'))
+          with check ((select public.app_role()) in ('admin', 'manager'))
       $pol$;
     else
       execute format(
-        'create policy staff_insert on public.%I for insert to authenticated with check (public.is_staff())',
+        'create policy staff_insert on public.%I for insert to authenticated with check ((select public.is_staff()))',
         tbl
       );
       execute format(
-        'create policy staff_update on public.%I for update to authenticated using (public.is_staff()) with check (public.is_staff())',
+        'create policy staff_update on public.%I for update to authenticated using ((select public.is_staff())) with check ((select public.is_staff()))',
         tbl
       );
     end if;
@@ -231,15 +234,15 @@ begin
           on public.app_feedback
           for update
           to authenticated
-          using (public.is_staff())
-          with check (public.is_staff())
+          using ((select public.is_staff()))
+          with check ((select public.is_staff()))
       $pol$;
     end if;
 
     if tbl = any (admin_delete) then
-      delete_check := 'public.app_role() = ''admin''';
+      delete_check := '(select public.app_role()) = ''admin''';
     else
-      delete_check := 'public.is_staff()';
+      delete_check := '(select public.is_staff())';
     end if;
 
     execute format(
@@ -329,88 +332,88 @@ create policy "customer_portal_users_internal_full_access"
   on public.customer_portal_users
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_internal_full_access" on public.travelers;
 create policy "traveler_internal_full_access"
   on public.travelers
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_basic_info_internal_full_access" on public.traveler_basic_info;
 create policy "traveler_basic_info_internal_full_access"
   on public.traveler_basic_info
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_valve_selection_internal_full_access" on public.traveler_valve_selection;
 create policy "traveler_valve_selection_internal_full_access"
   on public.traveler_valve_selection
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_valve_specs_internal_full_access" on public.traveler_valve_specs;
 create policy "traveler_valve_specs_internal_full_access"
   on public.traveler_valve_specs
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_welding_internal_full_access" on public.traveler_welding;
 create policy "traveler_welding_internal_full_access"
   on public.traveler_welding
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_other_parts_internal_full_access" on public.traveler_other_parts;
 create policy "traveler_other_parts_internal_full_access"
   on public.traveler_other_parts
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_parts_ordered_internal_full_access" on public.traveler_parts_ordered;
 create policy "traveler_parts_ordered_internal_full_access"
   on public.traveler_parts_ordered
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_testing_qc_internal_full_access" on public.traveler_testing_qc;
 create policy "traveler_testing_qc_internal_full_access"
   on public.traveler_testing_qc
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_attachments_internal_full_access" on public.traveler_attachments;
 create policy "traveler_attachments_internal_full_access"
   on public.traveler_attachments
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_parts_internal_full_access" on public.traveler_parts;
 create policy "traveler_parts_internal_full_access"
   on public.traveler_parts
   for all
   to authenticated
-  using (public.is_staff())
-  with check (public.is_staff());
+  using ((select public.is_staff()))
+  with check ((select public.is_staff()));
 
 drop policy if exists "traveler_customer_select_own" on public.travelers;
 create policy "traveler_customer_select_own"
@@ -418,12 +421,12 @@ create policy "traveler_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.traveler_basic_info bi
       where bi.traveler_id = travelers.id
-        and lower(trim(coalesce(bi.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(bi.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -433,8 +436,8 @@ create policy "traveler_basic_info_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
-    and lower(trim(coalesce(customer, ''))) = lower(trim(public.portal_customer_name()))
+    (select public.portal_customer_name()) is not null
+    and lower(trim(coalesce(customer, ''))) = lower(trim((select public.portal_customer_name())))
   );
 
 drop policy if exists "traveler_valve_selection_customer_select_own" on public.traveler_valve_selection;
@@ -443,12 +446,12 @@ create policy "traveler_valve_selection_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.traveler_basic_info bi
       where bi.traveler_id = traveler_valve_selection.traveler_id
-        and lower(trim(coalesce(bi.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(bi.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -458,12 +461,12 @@ create policy "traveler_valve_specs_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.traveler_basic_info bi
       where bi.traveler_id = traveler_valve_specs.traveler_id
-        and lower(trim(coalesce(bi.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(bi.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -473,12 +476,12 @@ create policy "traveler_welding_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.traveler_basic_info bi
       where bi.traveler_id = traveler_welding.traveler_id
-        and lower(trim(coalesce(bi.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(bi.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -488,12 +491,12 @@ create policy "traveler_other_parts_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.traveler_basic_info bi
       where bi.traveler_id = traveler_other_parts.traveler_id
-        and lower(trim(coalesce(bi.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(bi.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -503,12 +506,12 @@ create policy "traveler_parts_ordered_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.traveler_basic_info bi
       where bi.traveler_id = traveler_parts_ordered.traveler_id
-        and lower(trim(coalesce(bi.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(bi.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -518,12 +521,12 @@ create policy "traveler_testing_qc_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.traveler_basic_info bi
       where bi.traveler_id = traveler_testing_qc.traveler_id
-        and lower(trim(coalesce(bi.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(bi.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -533,12 +536,12 @@ create policy "traveler_parts_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.traveler_basic_info bi
       where bi.traveler_id = traveler_parts.traveler_id
-        and lower(trim(coalesce(bi.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(bi.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -548,12 +551,12 @@ create policy "traveler_attachments_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.traveler_basic_info bi
       where bi.traveler_id = traveler_attachments.traveler_id
-        and lower(trim(coalesce(bi.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(bi.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -563,8 +566,8 @@ create policy "valves_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
-    and lower(trim(coalesce(customer, ''))) = lower(trim(public.portal_customer_name()))
+    (select public.portal_customer_name()) is not null
+    and lower(trim(coalesce(customer, ''))) = lower(trim((select public.portal_customer_name())))
   );
 
 drop policy if exists "valve_itp_customer_select_own" on public.valve_itp;
@@ -573,12 +576,12 @@ create policy "valve_itp_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.valves v
       where v.id = valve_itp.valve_row_id
-        and lower(trim(coalesce(v.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(v.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -588,12 +591,12 @@ create policy "job_itp_items_customer_select_own"
   for select
   to authenticated
   using (
-    public.portal_customer_name() is not null
+    (select public.portal_customer_name()) is not null
     and exists (
       select 1
       from public.valves v
       where v.id = job_itp_items.valve_row_id
-        and lower(trim(coalesce(v.customer, ''))) = lower(trim(public.portal_customer_name()))
+        and lower(trim(coalesce(v.customer, ''))) = lower(trim((select public.portal_customer_name())))
     )
   );
 
@@ -635,7 +638,7 @@ create policy "staff_select_shop_files"
   to authenticated
   using (
     bucket_id in ('valve-attachments', 'inventory-images')
-    and public.is_staff()
+    and (select public.is_staff())
   );
 
 drop policy if exists "staff_insert_shop_files" on storage.objects;
@@ -645,7 +648,7 @@ create policy "staff_insert_shop_files"
   to authenticated
   with check (
     bucket_id in ('valve-attachments', 'inventory-images')
-    and public.is_staff()
+    and (select public.is_staff())
   );
 
 drop policy if exists "staff_update_shop_files" on storage.objects;
@@ -655,11 +658,11 @@ create policy "staff_update_shop_files"
   to authenticated
   using (
     bucket_id in ('valve-attachments', 'inventory-images')
-    and public.is_staff()
+    and (select public.is_staff())
   )
   with check (
     bucket_id in ('valve-attachments', 'inventory-images')
-    and public.is_staff()
+    and (select public.is_staff())
   );
 
 drop policy if exists "staff_delete_shop_files" on storage.objects;
@@ -669,7 +672,7 @@ create policy "staff_delete_shop_files"
   to authenticated
   using (
     bucket_id in ('valve-attachments', 'inventory-images')
-    and public.is_staff()
+    and (select public.is_staff())
   );
 
 commit;

@@ -11,6 +11,50 @@ type CachedLink = {
 
 const signedUrlCache = new Map<string, CachedLink>()
 
+type LinkRequest = { path: string; resolve: (url: string | null) => void }
+
+const SIGN_BATCH_SIZE = 100
+const linkRequests = new Map<string, LinkRequest[]>()
+const pendingLinks = new Map<string, Promise<string | null>>()
+
+async function signWaitingLinks(bucket: string) {
+  const waiting = linkRequests.get(bucket) ?? []
+  linkRequests.delete(bucket)
+  for (let i = 0; i < waiting.length; i += SIGN_BATCH_SIZE) {
+    const batch = waiting.slice(i, i + SIGN_BATCH_SIZE)
+    const signed = new Map<string, string>()
+    try {
+      const { data } = await supabase.storage
+        .from(bucket)
+        .createSignedUrls(batch.map((item) => item.path), SIGNED_URL_TTL_SEC)
+      for (const item of data ?? []) {
+        if (item.path && item.signedUrl && !item.error) signed.set(item.path, item.signedUrl)
+      }
+    } catch {
+      // Each caller falls back to its stored link.
+    }
+    for (const item of batch) item.resolve(signed.get(item.path) ?? null)
+  }
+}
+
+/** Collect the links a page asks for at the same moment and sign them in one request. */
+function signLink(bucket: string, path: string): Promise<string | null> {
+  const key = cacheKey(bucket, path)
+  const pending = pendingLinks.get(key)
+  if (pending) return pending
+  const link = new Promise<string | null>((resolve) => {
+    const waiting = linkRequests.get(bucket)
+    if (waiting) {
+      waiting.push({ path, resolve })
+      return
+    }
+    linkRequests.set(bucket, [{ path, resolve }])
+    setTimeout(() => void signWaitingLinks(bucket), 0)
+  }).finally(() => pendingLinks.delete(key))
+  pendingLinks.set(key, link)
+  return link
+}
+
 function cacheKey(bucket: string, path: string) {
   return `${bucket}\n${path}`
 }
@@ -55,17 +99,17 @@ export async function getFileUrl(bucket: string, pathOrUrl: string | null | unde
   const cached = signedUrlCache.get(key)
   if (cached && cached.refreshAt > Date.now()) return cached.url
 
-  const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, SIGNED_URL_TTL_SEC)
-  if (error || !data?.signedUrl) {
+  const signedUrl = await signLink(bucket, path)
+  if (!signedUrl) {
     // Public buckets still serve the stored link if signing is unavailable.
     return value
   }
 
   signedUrlCache.set(key, {
-    url: data.signedUrl,
+    url: signedUrl,
     refreshAt: Date.now() + SIGNED_URL_TTL_SEC * 1000 - REFRESH_BEFORE_MS,
   })
-  return data.signedUrl
+  return signedUrl
 }
 
 const LONG_SIGNED_URL_TTL_SEC = 60 * 60 * 24 * 365

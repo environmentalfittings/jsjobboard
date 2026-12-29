@@ -950,8 +950,16 @@ export function JobBoardPage({ role, username }: { role?: UserRole; username?: s
     fetchValves()
     void loadJobTechnicianAssignments()
 
-    const interval = window.setInterval(fetchValves, 30000)
-    return () => window.clearInterval(interval)
+    // A tab nobody is looking at does not need to reload; it catches up when it is shown again.
+    const refreshIfVisible = () => {
+      if (!document.hidden) void fetchValves()
+    }
+    const interval = window.setInterval(refreshIfVisible, 30000)
+    document.addEventListener('visibilitychange', refreshIfVisible)
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', refreshIfVisible)
+    }
   }, [loadJobTechnicianAssignments])
 
   const openParam = searchParams.get('open')

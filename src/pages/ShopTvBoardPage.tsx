@@ -350,11 +350,7 @@ export function ShopTvBoardPage() {
     const { data, error } = await fetchAllValves()
     if (error) {
       showToast(`Could not load jobs: ${error.message}`)
-      setValveRows([])
-      setItpSummaries({})
-      setPriorityQueueIds([])
-      setMovesToday([])
-      setKnowItems([])
+      // Keep the last good board up; the next refresh tries again.
       setLoading(false)
       return
     }

@@ -138,8 +138,9 @@ export function DashboardPage() {
     showToast('Monthly inventory reminder cleared for this month')
   }
 
-  const fetchData = useCallback(async () => {
-    setLoading(true)
+  const fetchData = useCallback(async (options?: { background?: boolean }) => {
+    // The automatic refresh keeps the page as it is instead of flashing "Loading".
+    if (!options?.background) setLoading(true)
     const { data: valvesData, error: valvesError } = await fetchAllValves()
 
     if (valvesError) {
@@ -342,7 +343,7 @@ export function DashboardPage() {
 
   useEffect(() => {
     const interval = window.setInterval(() => {
-      void fetchData()
+      if (!document.hidden) void fetchData({ background: true })
     }, 60000)
     return () => window.clearInterval(interval)
   }, [fetchData])
