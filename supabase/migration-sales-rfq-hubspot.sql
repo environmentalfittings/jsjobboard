@@ -58,7 +58,7 @@ grant select (form_id, ticket_id, ticket_url, company_id, stage, stage_closed, o
 
 drop policy if exists "staff read rfq hubspot" on public.sales_form_hubspot;
 create policy "staff read rfq hubspot" on public.sales_form_hubspot
-  for select to authenticated using (not public.auth_is_customer_portal());
+  for select to authenticated using ((select not public.auth_is_customer_portal()));
 
 create or replace function public.rfq_hubspot_amount(p_form_id bigint)
 returns numeric
